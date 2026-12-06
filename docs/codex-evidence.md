@@ -1,24 +1,52 @@
-# LearnMate AI development evidence
+# LearnMate AI Codex Evidence Pack
 
 ## Scope and decisions
 
-The project was planned around a beginner's next study action. The user selected ten fixed subjects and approved runtime AI for study planning. The earlier project plan selected one shared course format, SQLite for a runnable release, and a built-in fallback for generation failures.
+Beginners often know what they want to learn but have to find a roadmap, choose today’s task, and track progress across different tools. LearnMate brings those steps into one classroom. The user selected ten starter courses and approved runtime AI for study planning. The release uses one course format, SQLite persistence, and a built-in fallback for generation failures.
 
-| Work | Prompt or requirement | Decision and evidence |
+## Development lifecycle
+
+The intermediate stage names below describe the work performed. Confirm the organizer’s exact stage labels and Evidence Pack format against the workshop starter kit. The public program page confirms the month-long challenge and directs participants to their invite and starter kit. [GeeksforGeeks Build with Codex](https://www.geeksforgeeks.org/build-with-codex)
+
+| Stage | Prompt or requirement | Decision and evidence |
 |---|---|---|
-| Understand and plan | Build a basic course library and include an AI feature before the December 25 target. | Use three lessons and one quiz per subject. Use AI for individual study sessions based on reviewed lessons. |
-| Implement | “Please implement the plan.” | Built the catalog, classroom flow, SQLite progress, seven-day activity, grading, and the two study-planner providers. |
-| Test | Verify the core journey, restart persistence, access boundaries, India-time aggregation, and AI fallback. | A fresh indexed checkout passed `npm ci`, TypeScript checks, 10 HTTP and logic tests, the production build, and 2 Chromium scenarios. The CI workflow is configured to run those checks on GitHub. |
-| Review | Confirm endpoint boundaries and learner-facing feedback. | Pre-submission responses exclude quiz answer keys, completion writes are idempotent, and fallback output is labeled. |
+| Understand | Help beginners decide what to study and make progress in short sessions. | Defined the learner journey around one next lesson and a daily time budget. |
+| Plan | Build a basic course library and include an AI feature. | Selected ten courses, three lessons and a quiz per course, and a study planner grounded in the course content. |
+| Design | Keep progress across visits and support a runnable release. | Chose React and NestJS, a single SQLite database, and a per-browser session. Defined a structured response for the optional AI provider. |
+| Build | “Please implement the plan.” | Built the catalog, classrooms, study planner, lessons, quiz grading, and weekly activity in [the implementation commit](https://github.com/MONISHAS-27/geeksproject/commit/a9919ba70d23c6f6defd2e4216b361683ab52c4e). |
+| Test | “verify the live LearnMate Study Planner” | Ran 10 automated tests and two Chromium scenarios. Tested OpenAI through the production build and verified its fallback, lesson link, and saved plan. |
+| Review | Check endpoint boundaries, quiz feedback, and exam sources. | Reviewed all 30 lesson examples and keyed answers. Verified selected TNPSC topics against official PDFs. Automated tests cover answer visibility, classroom ownership, and idempotent progress. |
+| Release | “ok do the project complete it” | Prepared a runnable ZIP with the production build, source, and demo evidence. [Public project repository](https://github.com/MONISHAS-27/geeksproject) |
+| Automate | Make release checks repeatable. | GitHub Actions installs the lockfile, type-checks, tests, builds, and runs Chromium on pushes and pull requests. The implementation commit passed this workflow. [Verification workflow](../.github/workflows/ci.yml) |
 
-The exact workshop lifecycle names and submission template still need to be checked against the official workshop materials. The execution interface did not expose the selected reasoning-effort setting. Add the actual UI settings and any human review notes from the session before submission.
+## Model settings
+
+The API planner used `gpt-4.1-mini` in the live verification attempt below. The Codex development interface did not expose a verifiable model and reasoning-effort record for the earlier work. Add those settings from the original sessions where they are visible.
 
 ## Demo
 
-Show the catalog, create a Python classroom, generate a plan, complete a lesson, and pass the quiz. Return to the dashboard and expand the activity counts. Open a TNPSC classroom to show a different kind of teaching content. Capture the live AI label only after a live provider call succeeds.
+1. Open the catalog, create a Python classroom, set a 15-minute budget, and generate a plan. [Study plan in Chromium](demo/python-study-plan.png)
+2. Open the first lesson, mark it complete, and pass the quiz. Return to the dashboard and expand the activity counts to see one lesson completion and one quiz pass. [Dashboard in Chromium](demo/learning-dashboard.png)
+3. Open a TNPSC Group IV classroom on a narrow screen and follow the official syllabus reference from a lesson. [Mobile lesson in Chromium](demo/tnpsc-mobile-lesson.png)
 
-## Outstanding verification
+## TNPSC syllabus review
 
-- Run the live OpenAI provider with an authorized project key and accessible model. The cloud proxy denied `api.openai.com` during implementation.
-- Check the current official TNPSC syllabus documents. The cloud proxy denied the official domain during implementation.
-- Confirm the official Evidence Pack and submission requirements from the workshop material.
+On December 6, 2026, the official syllabus index and all four referenced PDFs loaded successfully. The courses use selected topics from the syllabus and original quiz questions. Candidates should use the notification for their recruitment cycle to confirm the applicable exam scope. [TNPSC syllabus index](https://www.tnpsc.gov.in/English/syllabus.html)
+
+| Course | Scope checked |
+|---|---|
+| Group IV | Tamil Nadu history and Sangam literature align with General Studies. Percentage calculations align with Aptitude and Mental Ability. [Group IV syllabus](https://www.tnpsc.gov.in/static_pdf/syllabus/10_%20General%20Studies_Comb.pdf) |
+| Group II | Parliament and local government align with Indian Polity in the shared preliminary syllabus and the Group II mains syllabus. [Shared preliminary syllabus](https://www.tnpsc.gov.in/static_pdf/syllabus/7_General%20Studies_UG_std.pdf) · [Group II mains](https://www.tnpsc.gov.in/static_pdf/syllabus/469_Group%20II%20mains.pdf) |
+| Group IIA | The inflation example introduces the shared preliminary syllabus’s economy and monetary-policy topics. Number series appear in preliminary reasoning and fit the Group IIA mains reasoning scope. [Shared preliminary syllabus](https://www.tnpsc.gov.in/static_pdf/syllabus/7_General%20Studies_UG_std.pdf) · [Group IIA mains](https://www.tnpsc.gov.in/static_pdf/syllabus/CCSE_Gr_IIA_583_Mains_Syllabus.pdf) |
+
+## Live planner check on December 6, 2026
+
+- Built commit `a9919ba70d23c6f6defd2e4216b361683ab52c4e` in Codex Cloud with Node.js 24. Dependency installation, type checks, all 10 automated tests, the production build, and both Chromium scenarios passed.
+- In Chromium, created a Python classroom with a 15-minute budget and the goal “Write a short Python script that totals weekly study minutes.” The app returned HTTP 200 and displayed a **Built-in plan** with three steps totaling 15 minutes. The same plan loaded after a page reload, and **Open lesson** led to **Variables and types**.
+- Repeated the provider call through the compiled planner with the same input. The configured model was `gpt-4.1-mini`, with strict JSON schema output, a maximum of 800 output tokens, `store: false`, a 12-second timeout, and zero SDK retries. The system instructions are recorded in the [planner source](../apps/api/src/planner.ts). The endpoint returned HTTP 429 with `insufficient_quota` and `credit_balance_exhausted`, which explains the fallback.
+- Retried in a fresh app instance using the same Python goal and budget. The provider returned the same quota error during the browser request. Chromium again displayed and reloaded the saved three-step **Built-in plan**, and its lesson link opened **Variables and types**.
+
+## Pending checks
+
+- Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.
+- Confirm the official stage labels, evidence format, and submission deadline from the workshop starter kit or invitation. The workshop materials supplied so far describe a public repository with `AGENTS.md`, an Evidence Pack, and either a live URL or a runnable release.

@@ -2,9 +2,18 @@
 
 LearnMate helps a beginner decide what to study today, practice it, and see their progress. Start with Python, Java, HTML, CSS, JavaScript, DSA, Aptitude, TNPSC Group IV, TNPSC Group II, or TNPSC Group IIA. Each starter course includes three lessons, three practice activities, and a short quiz.
 
+See the [Python study plan](docs/demo/python-study-plan.png), [progress dashboard](docs/demo/learning-dashboard.png), and [mobile TNPSC lesson](docs/demo/tnpsc-mobile-lesson.png) from the release demo.
+
 ## Run the release
 
-Install Node.js 24 and npm, then run from the repository root.
+Install Node.js 24 and npm. If you downloaded the runnable ZIP, extract it and run these commands in the folder containing `package.json`. The ZIP includes the production build.
+
+```sh
+npm ci --omit=dev
+npm start
+```
+
+If you cloned the GitHub repository, build from source instead.
 
 ```sh
 npm ci
@@ -38,12 +47,12 @@ To use an installed Chromium, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to its absolu
 2. Generate a study plan, open a lesson, and mark it complete.
 3. Take the quiz. Score at least two out of three and review the feedback.
 4. Open the dashboard and verify the lesson and quiz counts. Reload to check that the classroom persists.
-5. Open a TNPSC classroom and show an exam note and its official syllabus link. TNPSC entries are starter practice, and the questions are original practice questions.
+5. Open a TNPSC classroom and show an exam note and its official syllabus link. These courses cover selected starter topics, and their quizzes contain original practice questions. The [syllabus review](docs/codex-evidence.md#tnpsc-syllabus-review) identifies the official sections used to check the topics.
 
 ## Structure and hosting
 
 - `apps/web` contains the React interface and dashboard chart.
 - `apps/api` contains the NestJS API, validated course content, SQLite persistence, and planner providers.
-- `docs/codex-evidence.md` records the implementation evidence and outstanding verification.
+- `docs/codex-evidence.md` contains the Codex Evidence Pack, test results, and release checks.
 
 For a hosted release, build and run a single app instance, set `PORT` as required by the host, and set `DATABASE_PATH` inside a persistent writable volume. Terminate HTTPS at the hosting proxy. Set `TRUST_PROXY=true` when the app sits directly behind one trusted proxy that supplies the forwarded protocol. `GET /api/health` checks the database connection. Keep the course and quiz definitions versioned with the app.
