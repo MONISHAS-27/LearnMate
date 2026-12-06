@@ -1,0 +1,54 @@
+export interface Subject {
+  id: string;
+  title: string;
+  category: string;
+  description: string;
+}
+export interface Classroom {
+  id: string;
+  subject: Subject;
+  goal: string;
+  dailyMinutes: number;
+  completedIds: string[];
+  totalLessons: number;
+  bestScore: number | null;
+  nextLessonId: string | null;
+  isComplete: boolean;
+}
+export interface Lesson {
+  id: string;
+  title: string;
+  explanation: string;
+  example: string;
+  practice: string;
+  question: { text: string; choices: string[] };
+}
+export interface StudyPlan {
+  source: 'ai' | 'built-in';
+  steps: { lessonId: string; task: string; minutes: number }[];
+}
+export interface Detail extends Classroom {
+  source: { label: string; url: string };
+  lessons: Lesson[];
+  plan: StudyPlan | null;
+}
+export interface QuizResult {
+  score: number;
+  passed: boolean;
+  feedback: { correct: boolean; correctChoice: string; explanation: string }[];
+}
+export interface ActivityDay { date: string; lessons: number; quizzes: number }
+export interface Dashboard { classrooms: Classroom[]; days: ActivityDay[] }
+
+export async function api<T>(path: string, options?: { method: 'POST' | 'PUT'; body?: object }): Promise<T> {
+  const response = await fetch(`/api${path}`, options && {
+    method: options.method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(options.body ?? {}),
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { message?: string } | null;
+    throw new Error(body?.message ?? 'Something went wrong. Try again.');
+  }
+  return response.json() as Promise<T>;
+}

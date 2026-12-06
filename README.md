@@ -1,0 +1,49 @@
+# LearnMate AI
+
+LearnMate helps a beginner decide what to study today, practice it, and see their progress. Start with Python, Java, HTML, CSS, JavaScript, DSA, Aptitude, TNPSC Group IV, TNPSC Group II, or TNPSC Group IIA. Each starter course includes three lessons, three practice activities, and a short quiz.
+
+## Run the release
+
+Install Node.js 24 and npm, then run from the repository root.
+
+```sh
+npm ci
+npm run build
+npm start
+```
+
+Open `http://localhost:3000`. The database is created at `data/learnmate.sqlite` on first start. Keep the database file and browser cookie to continue your classroom. Browser sessions last 30 days. A different browser starts its own classrooms.
+
+To develop with live reload, run `npm run dev` and open the URL printed by Vite. Vite proxies API requests to port 3000.
+
+## Configure live AI
+
+The built-in planner works immediately. To try live AI, copy `.env.example` to `.env` and set `OPENAI_API_KEY` and `OPENAI_MODEL` to credentials and a Responses API model available to your OpenAI project. The model must support structured outputs. Restart the server after changing configuration.
+
+Open a classroom, select **Generate study plan**, and look for **AI-generated plan**. The server validates each step's lesson ID and time allocation and saves the plan. A missing key or model, timeout, provider failure, or invalid response produces a labeled **Built-in plan**. The provider's billing is separate from a ChatGPT subscription. For a hosted demo, configure the secret on the server and allow outbound HTTPS to `api.openai.com`.
+
+## Checks and demo
+
+```sh
+npm run lint
+npm test
+npm run build
+npx playwright install chromium
+npm run test:e2e
+```
+
+To use an installed Chromium, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to its absolute path. The browser suite starts the production build with an isolated database and no live AI credentials.
+
+1. Open **Explore courses**, start Python, and enter a goal and a study time.
+2. Generate a study plan, open a lesson, and mark it complete.
+3. Take the quiz. Score at least two out of three and review the feedback.
+4. Open the dashboard and verify the lesson and quiz counts. Reload to check that the classroom persists.
+5. Open a TNPSC classroom and show an exam note and its official syllabus link. TNPSC entries are starter practice, and the questions are original practice questions.
+
+## Structure and hosting
+
+- `apps/web` contains the React interface and dashboard chart.
+- `apps/api` contains the NestJS API, validated course content, SQLite persistence, and planner providers.
+- `docs/codex-evidence.md` records the implementation evidence and outstanding verification.
+
+For a hosted release, build and run a single app instance, set `PORT` as required by the host, and set `DATABASE_PATH` inside a persistent writable volume. Terminate HTTPS at the hosting proxy. Set `TRUST_PROXY=true` when the app sits directly behind one trusted proxy that supplies the forwarded protocol. `GET /api/health` checks the database connection. Keep the course and quiz definitions versioned with the app.

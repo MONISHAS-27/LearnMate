@@ -1,0 +1,66 @@
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+
+export function openDatabase(path: string) {
+  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
+  const db = new DatabaseSync(path);
+  db.exec(`
+    PRAGMA foreign_keys = ON;
+    PRAGMA busy_timeout = 5000;
+    PRAGMA journal_mode = WAL;
+
+    CREATE TABLE IF NOT EXISTS sessions (
+      id TEXT PRIMARY KEY,
+      last_plan_at INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS classrooms (
+      id TEXT PRIMARY KEY,
+      session_id TEXT NOT NULL REFERENCES sessions(id),
+      subject_id TEXT NOT NULL,
+      goal TEXT NOT NULL,
+      daily_minutes INTEGER NOT NULL CHECK (daily_minutes IN (15, 30, 45)),
+      created_at TEXT NOT NULL,
+      UNIQUE (session_id, subject_id)
+    );
+    CREATE TABLE IF NOT EXISTS completions (
+      classroom_id TEXT NOT NULL REFERENCES classrooms(id),
+      lesson_id TEXT NOT NULL,
+      completed_at TEXT NOT NULL,
+      PRIMARY KEY (classroom_id, lesson_id)
+    );
+    CREATE TABLE IF NOT EXISTS quiz_attempts (
+      id INTEGER PRIMARY KEY,
+      classroom_id TEXT NOT NULL REFERENCES classrooms(id),
+      score INTEGER NOT NULL CHECK (score BETWEEN 0 AND 3),
+      attempted_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS quiz_by_classroom ON quiz_attempts(classroom_id);
+    CREATE TABLE IF NOT EXISTS study_plans (
+      classroom_id TEXT PRIMARY KEY REFERENCES classrooms(id),
+      payload TEXT NOT NULL
+    );
+  `);
+  return db;
+}
+
+const indiaDate = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
+export function activityDays(now: Date, completions: string[], passes: string[]) {
+  const today = new Date(`${indiaDate.format(now)}T00:00:00Z`);
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(today);
+    date.setUTCDate(date.getUTCDate() - (6 - index));
+    return { date: date.toISOString().slice(0, 10), lessons: 0, quizzes: 0 };
+  });
+
+  for (const [events, field] of [[completions, 'lessons'], [passes, 'quizzes']] as const) {
+    for (const timestamp of events) {
+      const day = days.find(({ date }) => date === indiaDate.format(new Date(timestamp)));
+      if (day) day[field] += 1;
+    }
+  }
+  return days;
+}

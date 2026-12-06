@@ -1,0 +1,14 @@
+import { defineConfig } from '@playwright/test';
+
+export default defineConfig({
+  testDir: './tests',
+  use: {
+    baseURL: 'http://127.0.0.1:4315',
+    launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE },
+  },
+  webServer: {
+    command: 'npm start',
+    url: 'http://127.0.0.1:4315/api/health',
+    env: { PORT: '4315', DATABASE_PATH: ':memory:', OPENAI_API_KEY: '', OPENAI_MODEL: '' },
+  },
+});

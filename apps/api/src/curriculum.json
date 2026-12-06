@@ -1,0 +1,632 @@
+[
+  {
+    "id": "python",
+    "title": "Python",
+    "category": "Programming",
+    "description": "Write your first scripts and learn to automate small tasks.",
+    "source": {
+      "label": "Python tutorial",
+      "url": "https://docs.python.org/3/tutorial/"
+    },
+    "lessons": [
+      {
+        "title": "Variables and types",
+        "explanation": "A variable is a name bound to a value. Strings hold text, integers hold whole numbers, and booleans represent True or False. Use int() when converting suitable numeric text before arithmetic.",
+        "example": "minutes = 30\nname = \"Anu\"\nprint(name, minutes + 15)\n# Anu 45",
+        "practice": "Store the number of minutes you studied each day in two variables and print their sum.",
+        "question": {
+          "text": "What is the value of int(\"12\") + 3?",
+          "choices": [
+            "\"123\"",
+            "15",
+            "\"15\""
+          ],
+          "answer": 1,
+          "explanation": "int(\"12\") converts the text to the integer 12, and adding 3 gives 15."
+        },
+        "id": "python-1"
+      },
+      {
+        "title": "Conditions and loops",
+        "explanation": "An if statement runs a block when its condition is true. A for loop visits each item in a sequence. Indentation determines which statements belong to the block.",
+        "example": "for n in range(1, 5):\n    if n % 2 == 0:\n        print(n)\n# 2, then 4",
+        "practice": "Change the loop to print the odd numbers from 1 through 9.",
+        "question": {
+          "text": "Which values does range(1, 4) produce?",
+          "choices": [
+            "1, 2, 3, 4",
+            "0, 1, 2, 3",
+            "1, 2, 3"
+          ],
+          "answer": 2,
+          "explanation": "range includes the start and excludes the stop."
+        },
+        "id": "python-2"
+      },
+      {
+        "title": "Functions and lists",
+        "explanation": "A function groups reusable logic and can return a value. A list is an ordered, mutable collection. Pass a list into a function when the same calculation should work with different data.",
+        "example": "def total_minutes(days):\n    return sum(days)\n\nprint(total_minutes([20, 30, 25]))\n# 75",
+        "practice": "Write a function that returns the longest study session from a nonempty list.",
+        "question": {
+          "text": "Which statement returns a value to the caller?",
+          "choices": [
+            "return result",
+            "print(result)",
+            "result = 0"
+          ],
+          "answer": 0,
+          "explanation": "return hands a value back to the caller. print displays it."
+        },
+        "id": "python-3"
+      }
+    ]
+  },
+  {
+    "id": "java",
+    "title": "Java",
+    "category": "Programming",
+    "description": "Learn the building blocks of a Java program.",
+    "source": {
+      "label": "Learn Java",
+      "url": "https://dev.java/learn/"
+    },
+    "lessons": [
+      {
+        "title": "Types and console output",
+        "explanation": "Java variables declare their type. Use int for many whole numbers, boolean for true or false, and String for text. System.out.println prints a value and then starts a new line.",
+        "example": "int minutes = 30;\nString subject = \"Java\";\nSystem.out.println(subject + \": \" + minutes);\n// Java: 30",
+        "practice": "Declare a subject and two int durations. Print the total with a label.",
+        "question": {
+          "text": "Which declaration stores a whole number?",
+          "choices": [
+            "boolean count = 12;",
+            "int count = 12;",
+            "String count = 12;"
+          ],
+          "answer": 1,
+          "explanation": "An int can store the integer literal 12."
+        },
+        "id": "java-1"
+      },
+      {
+        "title": "Control flow and methods",
+        "explanation": "An if statement chooses a branch. A loop repeats a block. A method groups logic behind a name, with declared parameter and return types.",
+        "example": "static boolean passed(int score) {\n    return score >= 2;\n}\n// passed(2) returns true",
+        "practice": "Write a method that returns true when a study session lasts at least 15 minutes.",
+        "question": {
+          "text": "What does passed(1) return in the example?",
+          "choices": [
+            "true",
+            "1",
+            "false"
+          ],
+          "answer": 2,
+          "explanation": "The expression 1 >= 2 evaluates to false."
+        },
+        "id": "java-2"
+      },
+      {
+        "title": "Classes and objects",
+        "explanation": "A class describes the state and behavior of a type. An object is an instance of that class. A constructor initializes the object when you use new.",
+        "example": "class Lesson {\n    final String title;\n    Lesson(String title) { this.title = title; }\n}\n// new Lesson(\"Loops\").title is \"Loops\"",
+        "practice": "Add an int duration field and initialize it in the constructor.",
+        "question": {
+          "text": "What creates a Lesson instance?",
+          "choices": [
+            "new Lesson(\"Loops\")",
+            "class Lesson",
+            "final String title"
+          ],
+          "answer": 0,
+          "explanation": "new creates an object and invokes the constructor."
+        },
+        "id": "java-3"
+      }
+    ]
+  },
+  {
+    "id": "html",
+    "title": "HTML",
+    "category": "Web development",
+    "description": "Structure pages with meaningful, accessible markup.",
+    "source": {
+      "label": "MDN HTML reference",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTML"
+    },
+    "lessons": [
+      {
+        "title": "Document structure",
+        "explanation": "HTML describes a document using elements. The head holds metadata such as the title. The body holds the content shown on the page.",
+        "example": "<!doctype html>\n<html lang=\"en\">\n<head><title>My notes</title></head>\n<body><h1>Study notes</h1></body>\n</html>",
+        "practice": "Create a document with a page title, a main heading, and one paragraph.",
+        "question": {
+          "text": "Where should a visible paragraph go?",
+          "choices": [
+            "In the head",
+            "In the body",
+            "In the title"
+          ],
+          "answer": 1,
+          "explanation": "Visible page content belongs inside body."
+        },
+        "id": "html-1"
+      },
+      {
+        "title": "Semantic elements and links",
+        "explanation": "Semantic elements express purpose. Use main for the central content, nav for major navigation, and an anchor with href for navigation to another location.",
+        "example": "<main>\n  <h1>Courses</h1>\n  <a href=\"/courses/python\">Start Python</a>\n</main>",
+        "practice": "Add a navigation landmark with two descriptive course links.",
+        "question": {
+          "text": "Which element creates a navigable link to a URL?",
+          "choices": [
+            "span",
+            "section",
+            "a"
+          ],
+          "answer": 2,
+          "explanation": "An anchor with an href links to another location."
+        },
+        "id": "html-2"
+      },
+      {
+        "title": "Forms and labels",
+        "explanation": "A label gives an input an accessible name. A label’s for attribute can match an input’s id. The input’s name identifies its value when the form is submitted.",
+        "example": "<label for=\"goal\">Study goal</label>\n<input id=\"goal\" name=\"goal\" required>",
+        "practice": "Create labels and inputs for a goal and a daily time budget.",
+        "question": {
+          "text": "Which attribute connects the shown label to the input?",
+          "choices": [
+            "for",
+            "name",
+            "required"
+          ],
+          "answer": 0,
+          "explanation": "The label’s for value matches the input’s id."
+        },
+        "id": "html-3"
+      }
+    ]
+  },
+  {
+    "id": "css",
+    "title": "CSS",
+    "category": "Web development",
+    "description": "Style pages and build layouts that adapt to screen size.",
+    "source": {
+      "label": "MDN CSS reference",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/CSS"
+    },
+    "lessons": [
+      {
+        "title": "Selectors and the box model",
+        "explanation": "Selectors match elements. The box model separates content, padding, border, and margin. Padding adds space inside the border. Margin adds space outside it.",
+        "example": ".card {\n  padding: 16px;\n  border: 1px solid #ddd;\n  margin-block: 12px;\n}",
+        "practice": "Style two cards and experiment with changing padding and margin independently.",
+        "question": {
+          "text": "What adds space between the content and the border?",
+          "choices": [
+            "margin",
+            "padding",
+            "outline"
+          ],
+          "answer": 1,
+          "explanation": "Padding sits between the content box and the border."
+        },
+        "id": "css-1"
+      },
+      {
+        "title": "Flexbox",
+        "explanation": "A flex container lays out its direct children along a main axis. gap sets spacing between them. Use flex-wrap to allow items to flow onto another line.",
+        "example": ".toolbar {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 12px;\n}",
+        "practice": "Place three links in a flex toolbar and shrink the viewport until they wrap.",
+        "question": {
+          "text": "Which property allows flex items to move onto another line?",
+          "choices": [
+            "display: block",
+            "align-items: center",
+            "flex-wrap: wrap"
+          ],
+          "answer": 2,
+          "explanation": "flex-wrap: wrap allows flex items to break onto additional lines."
+        },
+        "id": "css-2"
+      },
+      {
+        "title": "Responsive layouts",
+        "explanation": "Start with a layout that fits narrow screens. A media query can adjust the layout when the viewport provides more room.",
+        "example": ".cards { display: grid; gap: 1rem; }\n@media (min-width: 640px) {\n  .cards { grid-template-columns: repeat(2, 1fr); }\n}",
+        "practice": "Build a one-column card list that becomes two columns at 640 pixels.",
+        "question": {
+          "text": "At what viewport width does the example first use two columns?",
+          "choices": [
+            "640px",
+            "639px",
+            "Any width"
+          ],
+          "answer": 0,
+          "explanation": "The min-width query includes 640px and larger widths."
+        },
+        "id": "css-3"
+      }
+    ]
+  },
+  {
+    "id": "javascript",
+    "title": "JavaScript",
+    "category": "Web development",
+    "description": "Add logic and interaction to web pages.",
+    "source": {
+      "label": "MDN JavaScript Guide",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide"
+    },
+    "lessons": [
+      {
+        "title": "Values and functions",
+        "explanation": "Use const for a binding you do not reassign and let for one you do. A function takes arguments and can return a computed result.",
+        "example": "function double(minutes) {\n  return minutes * 2;\n}\nconst total = double(15);\n// total is 30",
+        "practice": "Write a function that converts hours to minutes.",
+        "question": {
+          "text": "Which keyword sends a value back to the caller?",
+          "choices": [
+            "const",
+            "return",
+            "function"
+          ],
+          "answer": 1,
+          "explanation": "return completes the call and provides its result."
+        },
+        "id": "javascript-1"
+      },
+      {
+        "title": "Arrays and objects",
+        "explanation": "Arrays store ordered items with zero-based indexes. Objects group named properties. An array of objects can describe a classroom’s lessons.",
+        "example": "const lessons = [{ title: \"Values\", done: false }];\nconsole.log(lessons[0].title);\n// Values",
+        "practice": "Add two more lessons and use filter to select completed lessons.",
+        "question": {
+          "text": "Which index selects the first array item?",
+          "choices": [
+            "1",
+            "-1",
+            "0"
+          ],
+          "answer": 2,
+          "explanation": "JavaScript arrays use zero-based indexing."
+        },
+        "id": "javascript-2"
+      },
+      {
+        "title": "DOM events",
+        "explanation": "The DOM represents a page as objects. addEventListener registers a function that runs when an event occurs on the selected element.",
+        "example": "const button = document.querySelector(\"button\");\nbutton?.addEventListener(\"click\", () => {\n  button.textContent = \"Done\";\n});",
+        "practice": "Create a button that toggles between two labels when clicked.",
+        "question": {
+          "text": "When does the handler in the example run?",
+          "choices": [
+            "On a click on the button",
+            "When the function is registered",
+            "On every keystroke"
+          ],
+          "answer": 0,
+          "explanation": "The handler runs when the button receives a click event."
+        },
+        "id": "javascript-3"
+      }
+    ]
+  },
+  {
+    "id": "dsa",
+    "title": "DSA",
+    "category": "Programming",
+    "description": "Practice core data structures and search strategies.",
+    "source": {
+      "label": "Princeton Algorithms companion",
+      "url": "https://algs4.cs.princeton.edu/home/"
+    },
+    "lessons": [
+      {
+        "title": "Arrays and linear search",
+        "explanation": "Linear search inspects each item in order until a match appears or the collection ends. It works on unsorted data and takes up to n comparisons for n items.",
+        "example": "values = [8, 2, 7]\n# Search for 7: check 8, then 2, then 7.\n# The matching index is 2.",
+        "practice": "Trace a search for a value that is absent from a five-item array.",
+        "question": {
+          "text": "What is the worst-case time of a linear search?",
+          "choices": [
+            "O(1)",
+            "O(n)",
+            "O(log n)"
+          ],
+          "answer": 1,
+          "explanation": "The search may compare the target with every item."
+        },
+        "id": "dsa-1"
+      },
+      {
+        "title": "Stacks and queues",
+        "explanation": "A stack removes the most recently added item first. A queue removes the oldest item first. Use a stack for undo history and a queue for requests that should run in arrival order.",
+        "example": "Add A, then B.\nStack removes B first.\nQueue removes A first.",
+        "practice": "Draw the stack and queue after adding A, B, C and removing one item from each.",
+        "question": {
+          "text": "Which structure matches a first-come, first-served line?",
+          "choices": [
+            "Stack",
+            "Set",
+            "Queue"
+          ],
+          "answer": 2,
+          "explanation": "A queue processes the oldest enqueued item first."
+        },
+        "id": "dsa-2"
+      },
+      {
+        "title": "Binary search and complexity",
+        "explanation": "Binary search works on sorted data. Compare the middle item with the target and discard the half that cannot contain it. Repeated halving gives logarithmic comparisons.",
+        "example": "[2, 4, 8, 11, 15], target 11\nCheck middle 8, then search the upper half.\nCheck 11 and stop.",
+        "practice": "Trace a search for 10 in the same sorted array and show when the range becomes empty.",
+        "question": {
+          "text": "What precondition does standard binary search need?",
+          "choices": [
+            "Sorted input",
+            "Only positive values",
+            "An odd number of items"
+          ],
+          "answer": 0,
+          "explanation": "The ordering lets the search rule out one half after each comparison."
+        },
+        "id": "dsa-3"
+      }
+    ]
+  },
+  {
+    "id": "aptitude",
+    "title": "Aptitude",
+    "category": "Quantitative skills",
+    "description": "Build confidence with common quantitative reasoning problems.",
+    "source": {
+      "label": "Khan Academy arithmetic",
+      "url": "https://www.khanacademy.org/math/arithmetic"
+    },
+    "lessons": [
+      {
+        "title": "Percentages and ratios",
+        "explanation": "A percent is a quantity per hundred. A ratio compares quantities. To divide a total in a ratio, add the ratio parts and divide the total by that sum to find the size of one part.",
+        "example": "Split 40 in the ratio 3:5.\nThere are 8 parts, so one part is 5.\nThe shares are 15 and 25.",
+        "practice": "Split 72 in the ratio 5:4 and calculate 25% of the larger share.",
+        "question": {
+          "text": "What is 15% of 200?",
+          "choices": [
+            "15",
+            "30",
+            "45"
+          ],
+          "answer": 1,
+          "explanation": "Multiply 200 by 15/100 to get 30."
+        },
+        "id": "aptitude-1"
+      },
+      {
+        "title": "Averages",
+        "explanation": "The arithmetic mean is the sum of the values divided by their count. If groups have different sizes, calculate the combined mean from their totals and counts.",
+        "example": "Scores: 12, 16, 20\nTotal: 48\nMean: 48 ÷ 3 = 16",
+        "practice": "Find the mean of 8 and 12 combined with three more scores of 20.",
+        "question": {
+          "text": "What is the mean of 4, 8, and 12?",
+          "choices": [
+            "6",
+            "10",
+            "8"
+          ],
+          "answer": 2,
+          "explanation": "The total is 24, and 24 divided by 3 is 8."
+        },
+        "id": "aptitude-2"
+      },
+      {
+        "title": "Time and work",
+        "explanation": "If a worker can complete a whole task in n days at a constant rate, their daily rate is 1/n of the task. Add rates for workers who can work independently together.",
+        "example": "A: 6 days, B: 3 days\nCombined rate = 1/6 + 1/3 = 1/2 task per day.\nTogether: 2 days.",
+        "practice": "Find the combined time for workers who take 4 and 12 days separately.",
+        "question": {
+          "text": "What is the daily rate for one worker who takes 5 days?",
+          "choices": [
+            "1/5 task",
+            "5 tasks",
+            "1/10 task"
+          ],
+          "answer": 0,
+          "explanation": "One task spread across five equal days is 1/5 task per day."
+        },
+        "id": "aptitude-3"
+      }
+    ]
+  },
+  {
+    "id": "tnpsc-4",
+    "title": "TNPSC Group IV",
+    "category": "Exam preparation",
+    "description": "Starter practice for General Studies and aptitude.",
+    "source": {
+      "label": "TNPSC official syllabus index",
+      "url": "https://www.tnpsc.gov.in/English/syllabus.html"
+    },
+    "lessons": [
+      {
+        "title": "General Studies orientation",
+        "explanation": "Use the official syllabus alongside the notification for the recruitment you intend to apply for. Each study note should name its topic and record where the fact came from.",
+        "example": "Revision note\nTopic: Tamil Nadu history\nSource: official syllabus index and a textbook\nNext action: make a five-event timeline",
+        "practice": "Find the current Group IV syllabus and write down a topic heading exactly as published.",
+        "question": {
+          "text": "Where should you verify the scope for a current recruitment?",
+          "choices": [
+            "An old social media post",
+            "The official TNPSC syllabus and notification",
+            "An unreferenced mock test"
+          ],
+          "answer": 1,
+          "explanation": "The official syllabus and notification define the relevant scope."
+        },
+        "id": "tnpsc-4-1"
+      },
+      {
+        "title": "Tamil Nadu history and culture",
+        "explanation": "A timeline helps distinguish ancient and later developments. Sangam literature includes Tamil works that give readers insight into early Tamil society, themes, and traditions.",
+        "example": "Example classification\nPurananuru → anthology of poems\nIts classification is different from that of a modern government record.",
+        "practice": "Make a note that distinguishes a literary source from an inscription.",
+        "question": {
+          "text": "Purananuru is best described as what?",
+          "choices": [
+            "A modern newspaper",
+            "A river management project",
+            "An anthology of Tamil poems"
+          ],
+          "answer": 2,
+          "explanation": "Purananuru is a Tamil anthology associated with Sangam literature."
+        },
+        "id": "tnpsc-4-2"
+      },
+      {
+        "title": "Basic aptitude practice",
+        "explanation": "For percentage change, divide the change by the original value before multiplying by 100. The same change can be a different percentage when the starting value changes.",
+        "example": "Price rises from ₹80 to ₹100.\nIncrease = ₹20.\nPercentage increase = 20 ÷ 80 × 100 = 25%.",
+        "practice": "Calculate the percentage decrease when a value moves from 100 back to 80.",
+        "question": {
+          "text": "A value rises from 50 to 60. What is the percentage increase?",
+          "choices": [
+            "20%",
+            "10%",
+            "60%"
+          ],
+          "answer": 0,
+          "explanation": "The increase is 10, and 10/50 is 20%."
+        },
+        "id": "tnpsc-4-3"
+      }
+    ]
+  },
+  {
+    "id": "tnpsc-2",
+    "title": "TNPSC Group II",
+    "category": "Exam preparation",
+    "description": "Starter General Studies practice with polity and administration.",
+    "source": {
+      "label": "TNPSC official syllabus index",
+      "url": "https://www.tnpsc.gov.in/English/syllabus.html"
+    },
+    "lessons": [
+      {
+        "title": "General Studies orientation",
+        "explanation": "Group topics into short study blocks and keep a source beside each note. Practice questions can reveal weak areas that need revision.",
+        "example": "Topic: Indian polity\nLearning task: distinguish the two Houses of Parliament\nPractice task: explain the role of each House in one sentence",
+        "practice": "Read the current syllabus and copy one polity heading into your study notes.",
+        "question": {
+          "text": "Which study entry is easiest to verify later?",
+          "choices": [
+            "A claim with no source",
+            "A claim with a named source and topic",
+            "A screenshot with no context"
+          ],
+          "answer": 1,
+          "explanation": "A named source and topic make it possible to check the claim later."
+        },
+        "id": "tnpsc-2-1"
+      },
+      {
+        "title": "Indian polity",
+        "explanation": "The Constitution identifies the President and two Houses as the Parliament of India. The Lok Sabha is the House of the People and the Rajya Sabha is the Council of States.",
+        "example": "Names to remember\nLok Sabha → House of the People\nRajya Sabha → Council of States",
+        "practice": "Create a two-column table mapping each House to its English name.",
+        "question": {
+          "text": "Which House is the Council of States?",
+          "choices": [
+            "Lok Sabha",
+            "Legislative Assembly",
+            "Rajya Sabha"
+          ],
+          "answer": 2,
+          "explanation": "The Rajya Sabha is the Council of States."
+        },
+        "id": "tnpsc-2-2"
+      },
+      {
+        "title": "Tamil Nadu administration",
+        "explanation": "Local bodies handle civic responsibilities assigned under law. Urban local bodies serve towns and cities. Village panchayats are rural local bodies.",
+        "example": "Examples\nMunicipal corporation → urban local body\nVillage panchayat → rural local body",
+        "practice": "List one civic service and look up which local body is responsible in your area.",
+        "question": {
+          "text": "Which is a rural local body?",
+          "choices": [
+            "Village panchayat",
+            "Municipal corporation",
+            "Rajya Sabha"
+          ],
+          "answer": 0,
+          "explanation": "A village panchayat serves a rural area."
+        },
+        "id": "tnpsc-2-3"
+      }
+    ]
+  },
+  {
+    "id": "tnpsc-2a",
+    "title": "TNPSC Group IIA",
+    "category": "Exam preparation",
+    "description": "Starter practice covering economy and reasoning.",
+    "source": {
+      "label": "TNPSC official syllabus index",
+      "url": "https://www.tnpsc.gov.in/English/syllabus.html"
+    },
+    "lessons": [
+      {
+        "title": "General Studies orientation",
+        "explanation": "Build a checklist from the official material for the relevant recruitment. For each topic, separate definitions, examples, and the original source so you can revise efficiently.",
+        "example": "Checklist entry\nTopic: inflation\nDefinition: a broad rise in the general price level\nPractice: calculate a percentage from a price index",
+        "practice": "Choose one topic from the official syllabus and draft a checklist entry.",
+        "question": {
+          "text": "What should anchor the scope of your checklist?",
+          "choices": [
+            "A random practice app",
+            "Official TNPSC material",
+            "An unofficial answer key"
+          ],
+          "answer": 1,
+          "explanation": "Official materials provide the authoritative scope."
+        },
+        "id": "tnpsc-2a-1"
+      },
+      {
+        "title": "Indian economy",
+        "explanation": "Inflation is a rise in the general price level. A price index lets us compare a basket’s measured price level at two points. A single price increase is insufficient to establish broad inflation.",
+        "example": "An index moves from 100 to 105.\nThe change is (105 − 100) ÷ 100 × 100 = 5%.",
+        "practice": "Calculate the percentage change from an index of 120 to 126.",
+        "question": {
+          "text": "What does inflation describe?",
+          "choices": [
+            "Growth in one shop’s sales",
+            "An increase in one product’s weight",
+            "A broad rise in the general price level"
+          ],
+          "answer": 2,
+          "explanation": "Inflation concerns the general price level rather than a single product characteristic."
+        },
+        "id": "tnpsc-2a-2"
+      },
+      {
+        "title": "Reasoning practice",
+        "explanation": "For a number series, first compare consecutive differences. If the differences change, check whether they follow a simple pattern. Verify that the rule matches all given terms.",
+        "example": "Series: 2, 5, 8, 11\nDifferences: +3, +3, +3\nUnder that rule the next term is 14.",
+        "practice": "Find the pattern and next term in 1, 4, 9, 16.",
+        "question": {
+          "text": "Assuming a constant difference, what follows 7, 11, 15, 19?",
+          "choices": [
+            "23",
+            "22",
+            "24"
+          ],
+          "answer": 0,
+          "explanation": "The difference is +4, so 19 + 4 is 23."
+        },
+        "id": "tnpsc-2a-3"
+      }
+    ]
+  }
+]
