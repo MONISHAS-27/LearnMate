@@ -6,7 +6,7 @@ See the [Python study plan](docs/demo/python-study-plan.png), [progress dashboar
 
 ## Run the release
 
-Install Node.js 24 and npm. If you downloaded the runnable ZIP, extract it and run these commands in the folder containing `package.json`. The ZIP includes the production build.
+Use Node.js 24 LTS to develop LearnMate. The runnable ZIP also supports Node.js 22.12 or newer within the 22.x line. Extract the ZIP and run these commands in the folder containing `package.json`. The ZIP includes both source trees and the production build.
 
 ```sh
 npm ci --omit=dev
@@ -23,7 +23,7 @@ npm start
 
 Open `http://localhost:3000`. The database is created at `data/learnmate.sqlite` on first start. Keep the database file and browser cookie to continue your classroom. Browser sessions last 30 days. A different browser starts its own classrooms.
 
-To develop with live reload, run `npm run dev` and open the URL printed by Vite. Vite proxies API requests to port 3000.
+To develop with live reload, run `npm run dev` from the project root. This starts both the frontend and backend. Open the URL printed by Vite. Vite proxies API requests to port 3000.
 
 ## Configure live AI
 

@@ -2,7 +2,7 @@
   "name": "@learnmate/api",
   "private": true,
   "scripts": {
-    "dev": "cd ../.. && NODE_USE_ENV_PROXY=1 node --env-file-if-exists=.env node_modules/tsx/dist/cli.mjs watch --tsconfig apps/api/tsconfig.json apps/api/src/main.ts",
+    "dev": "node ../../scripts/run-api.cjs --watch",
     "build": "tsc -p tsconfig.json"
   },
   "dependencies": {

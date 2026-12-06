@@ -46,6 +46,10 @@ On December 6, 2026, the official syllabus index and all four referenced PDFs lo
 - Repeated the provider call through the compiled planner with the same input. The configured model was `gpt-4.1-mini`, with strict JSON schema output, a maximum of 800 output tokens, `store: false`, a 12-second timeout, and zero SDK retries. The system instructions are recorded in the [planner source](../apps/api/src/planner.ts). The endpoint returned HTTP 429 with `insufficient_quota` and `credit_balance_exhausted`, which explains the fallback.
 - Retried in a fresh app instance using the same Python goal and budget. The provider returned the same quota error during the browser request. Chromium again displayed and reloaded the saved three-step **Built-in plan**, and its lesson link opened **Variables and types**.
 
+## Frontend and backend startup
+
+The user asked to prepare both source trees after sharing a Windows terminal screenshot that showed `npm start` failing on Node.js 22.12.0. The shared API launcher enables the SQLite flag required by that version and applies environment proxy support when Node provides it. `npm run dev` served React and proxied the NestJS API on Node.js 22.12.0 and 24.22.3. Both Chromium scenarios passed with each runtime, and the Node.js 24 type checks, production build, and 10 automated tests passed.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

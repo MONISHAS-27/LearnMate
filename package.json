@@ -6,7 +6,7 @@
     "apps/*"
   ],
   "engines": {
-    "node": ">=24 <25"
+    "node": "^22.12.0 || ^24.0.0"
   },
   "scripts": {
     "dev": "concurrently -k -n api,web \"npm run dev -w @learnmate/api\" \"npm run dev -w @learnmate/web\"",
@@ -14,7 +14,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "build": "npm run build -w @learnmate/api && npm run build -w @learnmate/web",
-    "start": "node --use-env-proxy --env-file-if-exists=.env apps/api/dist/main.js"
+    "start": "node scripts/run-api.cjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
