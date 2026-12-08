@@ -46,12 +46,10 @@ export function SignInPage({ signup = false }: { signup?: boolean }) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
-    const form = event.currentTarget;
-    const fields = new FormData(form);
-    const emailInput = form.elements.namedItem('email') as HTMLInputElement;
-    const email = String(fields.get('email')).trim();
-    const password = String(fields.get('password'));
-    if (!emailInput.validity.valid) {
+    const fields = new FormData(event.currentTarget);
+    const email = String(fields.get('email') ?? '').trim();
+    const password = String(fields.get('password') ?? '');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       setError('Enter a valid email address.');
       return;
     }

@@ -175,18 +175,19 @@ test('creates an account, keeps a guest diary, and signs back in', async ({ page
 
   await page.getByRole('link', { name: 'Sign in', exact: true }).click();
   await page.getByRole('link', { name: 'Create an account' }).click();
-  await page.getByLabel('Email address').fill('learner@example.test');
+  await page.getByLabel('Email address').fill('learner@example.com');
   await page.getByLabel('Password', { exact: true }).fill('test-password-2026');
   await page.getByLabel('Confirm password').fill('different-password');
+  await expect(page.getByLabel('Email address')).toHaveValue('learner@example.com');
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveText('The passwords do not match.');
   await page.getByLabel('Confirm password').fill('test-password-2026');
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible();
-  await expect(page.getByText('learner@example.test')).toBeVisible();
+  await expect(page.getByText('learner@example.com')).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();
 
-  await page.getByLabel('Email address').fill('learner@example.test');
+  await page.getByLabel('Email address').fill('learner@example.com');
   await page.getByLabel('Password', { exact: true }).fill('wrong-password');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveText('The email or password is incorrect.');
