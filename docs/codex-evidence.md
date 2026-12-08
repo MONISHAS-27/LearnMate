@@ -50,6 +50,12 @@ On December 6, 2026, the official syllabus index and all four referenced PDFs lo
 
 The user asked to prepare both source trees after sharing a Windows terminal screenshot that showed `npm start` failing on Node.js 22.12.0. The shared API launcher enables the SQLite flag required by that version and applies environment proxy support when Node provides it. `npm run dev` served React and proxied the NestJS API on Node.js 22.12.0 and 24.22.3. Both Chromium scenarios passed with each runtime, and the Node.js 24 type checks, production build, and 10 automated tests passed.
 
+## Classroom improvements on December 8, 2026
+
+The user asked to improve LearnMate while leaving AI integration for later. Added catalog search, editable study goals and time budgets, a reversible archive, and links from missed quiz answers to the relevant lessons. SQLite adds the archive table to existing databases. Settings changes and new lesson completions clear stale plans while preserving completed lessons, quiz history, and first activity timestamps.
+
+The test suite covers ownership, read-only archives, archive and restore across restarts, earlier database schemas, and an in-flight plan arriving after a settings change. Chromium covered quiz review links and the search, edit, archive, and restore workflow. The production UI fit at 320px and 1360px during inspection.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

@@ -25,6 +25,12 @@ Open `http://localhost:3000`. The database is created at `data/learnmate.sqlite`
 
 To develop with live reload, run `npm run dev` from the project root. This starts both the frontend and backend. Open the URL printed by Vite. Vite proxies API requests to port 3000.
 
+## Manage classrooms
+
+Use **Search courses** and the category filters in the catalog. In a classroom, **Edit settings** changes the goal or daily study time while keeping completed lessons and quiz scores. Changes to those settings or lesson progress clear the saved plan so you can generate one for your next session.
+
+Use **Archive classroom** to put a course aside. Its lessons remain readable, and its study history stays on your dashboard. To resume, open **Dashboard → Archived**, select the classroom, and click **Restore classroom**. After a quiz, the feedback links take you to the lessons for questions you missed.
+
 ## Configure live AI
 
 The built-in planner works immediately. To try live AI, copy `.env.example` to `.env` and set `OPENAI_API_KEY` and `OPENAI_MODEL` to credentials and a Responses API model available to your OpenAI project. The model must support structured outputs. Restart the server after changing configuration.

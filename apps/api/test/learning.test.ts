@@ -2,6 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
@@ -106,6 +107,14 @@ describe('curriculum and learning API', () => {
     await app!.close();
     app = undefined;
 
+    const previousSchema = new DatabaseSync(path);
+    previousSchema.exec(`
+      DROP TRIGGER clear_plan_on_settings_change;
+      DROP TRIGGER clear_plan_on_completion;
+      DROP TABLE archived_classrooms;
+    `);
+    previousSchema.close();
+
     const restarted = await start(undefined, path, clock);
     const dashboard = (await restarted.get('/api/dashboard').set('Cookie', cookie).expect(200)).body;
     expect(dashboard.days).toHaveLength(7);
@@ -113,7 +122,7 @@ describe('curriculum and learning API', () => {
       { date: '2026-12-06', lessons: 1, quizzes: 1 },
       { date: '2026-12-07', lessons: 0, quizzes: 0 },
     ]);
-    expect(dashboard.classrooms[0]).toMatchObject({ completedIds: ['python-1'], bestScore: 3, nextLessonId: 'python-2' });
+    expect(dashboard.classrooms[0]).toMatchObject({ archived: false, completedIds: ['python-1'], bestScore: 3, nextLessonId: 'python-2' });
     const detail = await restarted.get(classroom).set('Cookie', cookie).expect(200);
     expect(detail.body.plan).toMatchObject({ source: 'built-in', steps: [{ lessonId: 'python-2' }, { lessonId: 'python-2' }, { lessonId: 'python-2' }] });
   });
@@ -122,6 +131,65 @@ describe('curriculum and learning API', () => {
     const days = activityDays(new Date('2026-12-31T18:31:00Z'), [], []);
     expect(days[0].date).toBe('2026-12-26');
     expect(days.at(-1)?.date).toBe('2027-01-01');
+  });
+});
+
+describe('classroom settings and archive', () => {
+  it('invalidates the old plan only when settings or progress change', async () => {
+    const server = await start();
+    const { id, cookie } = await createPython(server);
+    const classroom = `/api/classrooms/${id}`;
+    const current = (await server.post(`${classroom}/study-plan`).set('Cookie', cookie).send({}).expect(200)).body;
+    const change = { goal: 'Practice Python loops', dailyMinutes: 15 };
+    await server.put(`${classroom}/settings`).send(change).expect(404);
+    await server.put(`${classroom}/settings`).set('Cookie', cookie).send({ ...change, dailyMinutes: 20 }).expect(400);
+    const same = await server.put(`${classroom}/settings`).set('Cookie', cookie)
+      .send({ goal: 'Learn simple automation', dailyMinutes: 30 }).expect(200);
+    expect(same.body.plan).toEqual(current);
+    const updated = await server.put(`${classroom}/settings`).set('Cookie', cookie).send(change).expect(200);
+    expect(updated.body).toMatchObject({ ...change, plan: null });
+    await server.post(`${classroom}/study-plan`).set('Cookie', cookie).send({}).expect(200);
+    const complete = () => server.put(`${classroom}/lessons/python-1/completion`).set('Cookie', cookie).send({}).expect(200);
+    await complete();
+    const afterCompletion = await server.get(classroom).set('Cookie', cookie).expect(200);
+    expect(afterCompletion.body).toMatchObject({ completedIds: ['python-1'], nextLessonId: 'python-2', plan: null });
+    const next = (await server.post(`${classroom}/study-plan`).set('Cookie', cookie).send({}).expect(200)).body;
+    expect(next.steps.map(({ lessonId }: { lessonId: string }) => lessonId)).toEqual(['python-2', 'python-2', 'python-2']);
+    expect(next.steps.map(({ minutes }: { minutes: number }) => minutes)).toEqual([5, 5, 5]);
+    await complete();
+    expect((await server.get(classroom).set('Cookie', cookie).expect(200)).body.plan).toEqual(next);
+  });
+
+  it('archives and restores a classroom across restarts without losing study history', async () => {
+    temp = mkdtempSync(join(tmpdir(), 'learnmate-archive-'));
+    const path = join(temp, 'test.sqlite');
+    const clock = () => new Date('2026-12-08T12:00:00Z');
+    const server = await start(undefined, path, clock);
+    const { id, cookie } = await createPython(server);
+    const classroom = `/api/classrooms/${id}`;
+    await server.put(`${classroom}/lessons/python-1/completion`).set('Cookie', cookie).send({}).expect(200);
+    await server.post(`${classroom}/quiz-attempts`).set('Cookie', cookie).send({ answers: [1, 2, 0] }).expect(200);
+    const plan = (await server.post(`${classroom}/study-plan`).set('Cookie', cookie).send({}).expect(200)).body;
+    await server.put(`${classroom}/archive`).send({ archived: true }).expect(404);
+    await server.put(`${classroom}/archive`).set('Cookie', cookie).send({ archived: 'true' }).expect(400);
+    const archive = () => server.put(`${classroom}/archive`).set('Cookie', cookie).send({ archived: true }).expect(200);
+    await archive();
+    const repeated = await archive();
+    expect(repeated.body).toMatchObject({ archived: true, completedIds: ['python-1'], bestScore: 3, plan });
+    await server.put(`${classroom}/settings`).set('Cookie', cookie).send({ goal: 'Practice more', dailyMinutes: 15 }).expect(409);
+    await server.put(`${classroom}/lessons/python-2/completion`).set('Cookie', cookie).send({}).expect(409);
+    await server.post(`${classroom}/quiz-attempts`).set('Cookie', cookie).send({ answers: [1, 2, 0] }).expect(409);
+    await server.post(`${classroom}/study-plan`).set('Cookie', cookie).send({}).expect(409);
+    await app!.close();
+    app = undefined;
+
+    const restarted = await start(undefined, path, clock);
+    const dashboard = await restarted.get('/api/dashboard').set('Cookie', cookie).expect(200);
+    expect(dashboard.body.classrooms).toMatchObject([{ id, archived: true, completedIds: ['python-1'], bestScore: 3 }]);
+    expect(dashboard.body.days.at(-1)).toMatchObject({ lessons: 1, quizzes: 1 });
+    const restored = await restarted.put(`${classroom}/archive`).set('Cookie', cookie).send({ archived: false }).expect(200);
+    expect(restored.body).toMatchObject({ archived: false, completedIds: ['python-1'], bestScore: 3, plan });
+    await restarted.put(`${classroom}/lessons/python-2/completion`).set('Cookie', cookie).send({}).expect(200);
   });
 });
 
@@ -135,6 +203,27 @@ function plannerSteps(input: PlanInput, lessonId = input.focusId, minutes = 10) 
 }
 
 describe('study planner', () => {
+  it('rejects an in-flight plan generated for outdated classroom settings', async () => {
+    const started = Promise.withResolvers<PlanInput>();
+    const output = Promise.withResolvers<unknown>();
+    const server = await start((input) => {
+      started.resolve(input);
+      return output.promise;
+    });
+    const { id, cookie } = await createPython(server);
+    const classroom = `/api/classrooms/${id}`;
+    const generating = server.post(`${classroom}/study-plan`).set('Cookie', cookie).send({}).then((response) => response);
+    const input = await started.promise;
+    try {
+      await server.put(`${classroom}/settings`).set('Cookie', cookie)
+        .send({ goal: 'Study Python in a short session', dailyMinutes: 15 }).expect(200);
+    } finally {
+      output.resolve(plannerSteps(input));
+    }
+    expect((await generating).status).toBe(409);
+    expect((await server.get(classroom).set('Cookie', cookie).expect(200)).body.plan).toBeNull();
+  });
+
   it('saves validated AI output and limits repeated calls', async () => {
     const planner = vi.fn((input: PlanInput) => Promise.resolve(plannerSteps(input)));
     const server = await start(planner);

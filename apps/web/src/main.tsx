@@ -1,10 +1,10 @@
-import { StrictMode, Suspense, lazy, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { StrictMode, Suspense, lazy, useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
-  ArrowLeft, ArrowRight, BookOpen, BookOpenCheck, Braces,
+  Archive, ArrowLeft, ArrowRight, BookOpen, BookOpenCheck, Braces,
   Check, ChevronRight, CircleCheck, Clock3, CodeXml, ExternalLink, GraduationCap, LayoutDashboard,
-  LibraryBig, ListChecks, Plus, Sparkles, Target, Terminal, Trophy,
+  LibraryBig, ListChecks, Pencil, Plus, Sparkles, Target, Terminal, Trophy,
 } from 'lucide-react';
 import { api, type Classroom, type Dashboard, type Detail, type QuizResult, type StudyPlan, type Subject } from './api';
 import './style.css';
@@ -70,17 +70,20 @@ function Shell({ children }: { children: ReactNode }) {
 function ClassroomCard({ classroom }: { classroom: Classroom }) {
   const href = `/classrooms/${classroom.id}`;
   const progress = classroom.completedIds.length;
-  const next = classroom.nextLessonId ? `${href}/lessons/${classroom.nextLessonId}` : classroom.isComplete ? href : `${href}/quiz`;
+  const review = classroom.archived || classroom.isComplete;
+  const next = review ? href : classroom.nextLessonId ? `${href}/lessons/${classroom.nextLessonId}` : `${href}/quiz`;
   return <article className="panel classroom-card">
     <CourseIcon id={classroom.subject.id} />
     <div className="classroom-info"><Link to={href} className="title-link">{classroom.subject.title}</Link><p>{progress} of {classroom.totalLessons} lessons{classroom.bestScore !== null && ` · Quiz ${classroom.bestScore}/3`}</p>
       <progress aria-label={`${classroom.subject.title} lessons completed`} value={progress} max={classroom.totalLessons} /></div>
-    <Link className="button secondary" to={next}>{classroom.isComplete ? 'Review' : 'Continue'} <ChevronRight size={16} /></Link>
+    <Link className="button secondary" to={next}>{review ? 'Review' : 'Continue'} <ChevronRight size={16} /></Link>
   </article>;
 }
 
 function DashboardPage() {
   const { data, error, retry } = useData<Dashboard>('/dashboard');
+  const [showArchived, setShowArchived] = useState(false);
+  const classrooms = data?.classrooms.filter(({ archived }) => archived === showArchived) ?? [];
   const lessons = data?.classrooms.reduce((total, item) => total + item.completedIds.length, 0) ?? 0;
   const quizzes = data?.classrooms.filter(({ bestScore }) => bestScore !== null && bestScore >= 2).length ?? 0;
   return <>
@@ -109,9 +112,15 @@ function DashboardPage() {
       <div className="dashboard-grid">
         <section aria-labelledby="classrooms-heading">
           <div className="section-heading"><h2 id="classrooms-heading">My classrooms</h2><Link className="text-link" to="/courses">Browse courses <ArrowRight size={15} /></Link></div>
-          {data.classrooms.length ? <div className="list">{data.classrooms.map((classroom) => <ClassroomCard key={classroom.id} classroom={classroom} />)}</div> :
-            <div className="panel empty-classrooms"><span className="heading-icon"><BookOpen size={24} /></span><h3>No classrooms yet</h3>
-              <p>Choose a subject to start your first roadmap.</p><Link className="button secondary" to="/courses"><Plus size={16} /> Start a classroom</Link></div>}
+          {data.classrooms.length > 0 && <div className="filters" role="group" aria-label="Classroom status">
+            <button className="filter" aria-pressed={!showArchived} onClick={() => setShowArchived(false)}>Current</button>
+            <button className="filter" aria-pressed={showArchived} onClick={() => setShowArchived(true)}>Archived</button>
+          </div>}
+          {classrooms.length > 0 ? <div className="list">{classrooms.map((classroom) => <ClassroomCard key={classroom.id} classroom={classroom} />)}</div> :
+            <div className="panel empty-classrooms"><span className="heading-icon"><BookOpen size={24} /></span>
+              <h3>{showArchived ? 'No archived classrooms' : 'No current classrooms'}</h3>
+              {!showArchived && <Link className="button secondary" to="/courses"><Plus size={16} /> Start a classroom</Link>}
+            </div>}
         </section>
         <Suspense fallback={<p className="notice" role="status">Loading activity…</p>}><Activity days={data.days} /></Suspense>
       </div>
@@ -119,10 +128,14 @@ function DashboardPage() {
   </>;
 }
 
-function ClassroomForm({ subject, cancel }: { subject: Subject; cancel: () => void }) {
-  const navigate = useNavigate();
-  const [goal, setGoal] = useState('');
-  const [minutes, setMinutes] = useState(30);
+type ClassroomSettings = Pick<Classroom, 'goal' | 'dailyMinutes'>;
+
+function ClassroomForm({ subject, settings, save, cancel }: {
+  subject: Subject; settings?: ClassroomSettings; save: (settings: ClassroomSettings) => Promise<void>; cancel: () => void;
+}) {
+  const formId = useId();
+  const [goal, setGoal] = useState(settings?.goal ?? '');
+  const [minutes, setMinutes] = useState(settings?.dailyMinutes ?? 30);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -130,46 +143,65 @@ function ClassroomForm({ subject, cancel }: { subject: Subject; cancel: () => vo
     setBusy(true);
     setError('');
     try {
-      const classroom = await api<Classroom>('/classrooms', { method: 'POST', body: { subjectId: subject.id, goal, dailyMinutes: minutes } });
-      navigate(`/classrooms/${classroom.id}`);
+      await save({ goal, dailyMinutes: minutes });
     } catch (failure) {
       setError((failure as Error).message);
     } finally {
       setBusy(false);
     }
   }
-  return <form className="panel create-form" onSubmit={submit} aria-labelledby="create-heading">
-    <div className="section-heading"><h2 id="create-heading">Start {subject.title}</h2><CourseIcon id={subject.id} /></div>
-    <label htmlFor="goal">What do you want to learn?</label>
-    <textarea autoFocus required minLength={3} maxLength={240} id="goal" value={goal} onChange={(event) => setGoal(event.target.value)} placeholder="For example, learn enough to solve beginner exercises" />
-    <label htmlFor="minutes">Daily study time</label>
-    <select id="minutes" value={minutes} onChange={(event) => setMinutes(Number(event.target.value))}>
+  return <form className="panel classroom-form" onSubmit={submit} aria-labelledby={`${formId}-heading`}>
+    <div className="section-heading"><h2 id={`${formId}-heading`}>{settings ? 'Classroom settings' : `Start ${subject.title}`}</h2>{!settings && <CourseIcon id={subject.id} />}</div>
+    <label htmlFor={`${formId}-goal`}>What do you want to learn?</label>
+    <textarea autoFocus required minLength={3} maxLength={240} id={`${formId}-goal`} value={goal} onChange={(event) => setGoal(event.target.value)} placeholder="For example, learn enough to solve beginner exercises" disabled={busy} />
+    <label htmlFor={`${formId}-minutes`}>Daily study time</label>
+    <select id={`${formId}-minutes`} value={minutes} onChange={(event) => setMinutes(Number(event.target.value))} disabled={busy}>
       {[15, 30, 45].map((value) => <option key={value} value={value}>{value} minutes</option>)}
     </select>
     {error && <p className="error" role="alert">{error}</p>}
     <div className="actions"><button type="button" className="button secondary" onClick={cancel} disabled={busy}>Cancel</button>
-      <button className="button primary" disabled={busy}>{busy ? 'Creating…' : 'Create classroom'} <ArrowRight size={16} /></button></div>
+      <button className="button primary" disabled={busy}>{busy ? 'Saving…' : settings ? 'Save settings' : 'Create classroom'}</button></div>
   </form>;
 }
 
 function CoursesPage() {
+  const navigate = useNavigate();
   const catalog = useData<Subject[]>('/subjects');
   const classrooms = useData<Classroom[]>('/classrooms');
   const [selected, setSelected] = useState<Subject | null>(null);
   const [category, setCategory] = useState('All courses');
+  const [search, setSearch] = useState('');
   const categories = ['All courses', 'Programming', 'Web development', 'Quantitative skills', 'Exam preparation'];
+  const query = search.trim().toLowerCase();
+  const courses = catalog.data?.filter((subject) =>
+    (category === 'All courses' || subject.category === category) &&
+    `${subject.title} ${subject.description}`.toLowerCase().includes(query)) ?? [];
+
+  async function create(subjectId: string, settings: ClassroomSettings) {
+    const classroom = await api<Classroom>('/classrooms', { method: 'POST', body: { subjectId, ...settings } });
+    navigate(`/classrooms/${classroom.id}`);
+  }
+
   return <>
     <div className="page-heading"><h1>Explore courses</h1><p>Choose a subject to start a three-lesson roadmap.</p></div>
-    {selected && <ClassroomForm key={selected.id} subject={selected} cancel={() => setSelected(null)} />}
+    {selected && <ClassroomForm key={selected.id} subject={selected} save={(settings) => create(selected.id, settings)} cancel={() => setSelected(null)} />}
     {!catalog.data || !classrooms.data ? <Notice error={catalog.error ?? classrooms.error} retry={() => { catalog.retry(); classrooms.retry(); }} /> : <>
-      <div className="filters" aria-label="Course categories">{categories.map((value) => <button key={value} className="filter" aria-pressed={value === category} onClick={() => setCategory(value)}>{value}</button>)}</div>
-      <div className="catalog">{catalog.data.filter((subject) => category === 'All courses' || subject.category === category).map((subject) => {
+      <div className="catalog-search">
+        <label htmlFor="course-search">Search courses</label>
+        <input type="search" id="course-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by subject or topic" />
+      </div>
+      <div className="filters" role="group" aria-label="Course categories">{categories.map((value) => <button key={value} className="filter" aria-pressed={value === category} onClick={() => setCategory(value)}>{value}</button>)}</div>
+      {courses.length === 0 && <div className="panel empty-classrooms">
+        <h3>No matching courses</h3>
+        <button className="button secondary" onClick={() => { setSearch(''); setCategory('All courses'); }}>Clear filters</button>
+      </div>}
+      <div className="catalog">{courses.map((subject) => {
         const classroom = classrooms.data?.find((entry) => entry.subject.id === subject.id);
         return <article className="panel course-card" key={subject.id}>
           <div className="course-top"><CourseIcon id={subject.id} /><span>{subject.category}</span></div>
           <h2>{subject.title}</h2><p>{subject.description}</p>
           <div className="course-footer"><span><BookOpen size={15} /> 3 lessons</span>
-            {classroom ? <Link className="text-link" to={`/classrooms/${classroom.id}`}>Open classroom <ChevronRight size={16} /></Link> :
+            {classroom ? <Link className="text-link" to={`/classrooms/${classroom.id}`}>{classroom.archived ? 'View archive' : 'Open classroom'} <ChevronRight size={16} /></Link> :
               <button className="text-link" onClick={() => { setSelected(subject); window.scrollTo(0, 0); }} aria-label={`Start ${subject.title}`}>Start course <ChevronRight size={16} /></button>}
           </div>
         </article>;
@@ -185,25 +217,66 @@ function BackLink({ to, children }: { to: string; children: ReactNode }) {
 function ClassroomPage() {
   const { id } = useParams();
   const detail = useData<Detail>(`/classrooms/${id}`);
-  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [action, setAction] = useState<'plan' | 'archive' | null>(null);
   const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
   if (!detail.data) return <><BackLink to="/">Dashboard</BackLink><Notice error={detail.error} retry={detail.retry} /></>;
   const classroom = detail.data;
-  async function generate() {
-    setBusy(true);
+  const busy = Boolean(action);
+
+  async function saveSettings(settings: ClassroomSettings) {
+    const updated = await api<Detail>(`/classrooms/${id}/settings`, { method: 'PUT', body: settings });
+    detail.update(updated);
+    setEditing(false);
+    setStatus('Classroom settings saved.');
+  }
+
+  async function toggleArchive() {
+    setAction('archive');
     setError('');
+    setStatus('');
+    try {
+      const updated = await api<Detail>(`/classrooms/${id}/archive`, { method: 'PUT', body: { archived: !classroom.archived } });
+      detail.update(updated);
+      if (!updated.archived) setStatus('Classroom restored.');
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setAction(null);
+    }
+  }
+
+  async function generate() {
+    setAction('plan');
+    setError('');
+    setStatus('');
     try {
       const plan = await api<StudyPlan>(`/classrooms/${id}/study-plan`, { method: 'POST' });
       detail.update({ ...classroom, plan });
     } catch (failure) {
       setError((failure as Error).message);
     } finally {
-      setBusy(false);
+      setAction(null);
     }
   }
   return <>
     <BackLink to="/">Dashboard</BackLink>
     <div className="page-heading course-heading"><CourseIcon id={classroom.subject.id} /><div><h1>{classroom.subject.title}</h1><p>{classroom.goal}</p></div></div>
+    {classroom.archived ? <div className="panel archive-notice">
+      <div><h2>Classroom archived</h2><p>Restore it to continue studying. Your progress is saved.</p></div>
+      <button className="button primary" onClick={toggleArchive} disabled={busy}>{busy ? 'Restoring…' : 'Restore classroom'}</button>
+    </div> : !editing && <div className="classroom-toolbar">
+      <button className="button secondary" disabled={busy} onClick={() => { setError(''); setStatus(''); setEditing(true); }}>
+        <Pencil size={15} /> Edit settings
+      </button>
+      <button className="button secondary" onClick={toggleArchive} disabled={busy}>
+        <Archive size={16} /> {action === 'archive' ? 'Archiving…' : 'Archive classroom'}
+      </button>
+    </div>}
+    {error && <p className="error" role="alert">{error}</p>}
+    {status && <p className="classroom-status" role="status">{status}</p>}
+    {editing && <ClassroomForm subject={classroom.subject} settings={classroom} save={saveSettings} cancel={() => setEditing(false)} />}
     <div className="classroom-grid">
       <section className="panel roadmap">
         <div className="section-heading"><div><h2>Roadmap</h2><p>{classroom.completedIds.length} of {classroom.totalLessons} lessons complete</p></div><span className="heading-icon"><ListChecks size={21} /></span></div>
@@ -215,19 +288,20 @@ function ClassroomPage() {
             <ChevronRight size={19} />
           </Link></li>;
         })}</ol>
-        <div className="quiz-line"><div><h3>Course quiz</h3><p>{classroom.bestScore === null ? '3 questions' : `Best score: ${classroom.bestScore}/3`}</p></div><Link className="button secondary" to="quiz">{classroom.bestScore === null ? 'Take quiz' : 'Retake quiz'} <ArrowRight size={15} /></Link></div>
+        <div className="quiz-line"><div><h3>Course quiz</h3><p>{classroom.bestScore === null ? '3 questions' : `Best score: ${classroom.bestScore}/3`}</p></div>
+          {!classroom.archived && <Link className="button secondary" to="quiz">{classroom.bestScore === null ? 'Take quiz' : 'Retake quiz'} <ArrowRight size={15} /></Link>}
+        </div>
       </section>
-      <section className="panel planner">
+      {!classroom.archived && <section className="panel planner">
         <div className="section-heading"><div><h2>Study plan</h2><p><Clock3 size={15} /> {classroom.dailyMinutes} minutes per day</p></div><span className="heading-icon"><Sparkles size={22} /></span></div>
         {classroom.isComplete ? <div className="success" role="status"><CircleCheck size={20} /> You’ve completed this course.</div> : <>
           {classroom.plan ? <>
             <p className="plan-source" role="status">{classroom.plan.source === 'ai' ? 'AI-generated plan' : 'Built-in plan'}</p>
             <ol className="plan-list">{classroom.plan.steps.map((step, index) => <li key={index}><span>{step.minutes} min</span><div><p>{step.task}</p><Link className="text-link" to={classroom.nextLessonId ? `lessons/${step.lessonId}` : 'quiz'}>{classroom.nextLessonId ? 'Open lesson' : 'Open quiz'} <ChevronRight size={14} /></Link></div></li>)}</ol>
           </> : <p className="planner-description">Get a short study session based on your goal and progress.</p>}
-          {error && <p className="error" role="alert">{error}</p>}
-          <button className="button primary" disabled={busy} onClick={generate}><Sparkles size={17} /> {busy ? 'Generating…' : classroom.plan ? 'Refresh study plan' : 'Generate study plan'}</button>
+          <button className="button primary" disabled={busy || editing} onClick={generate}><Sparkles size={17} /> {action === 'plan' ? 'Generating…' : classroom.plan ? 'Refresh study plan' : 'Generate study plan'}</button>
         </>}
-      </section>
+      </section>}
     </div>
   </>;
 }
@@ -268,8 +342,9 @@ function LessonPage() {
       <h2>Practice</h2><p>{lesson.practice}</p>
       <a className="text-link" href={classroom.source.url} target="_blank" rel="noreferrer">{classroom.source.label} <ExternalLink size={15} /></a>
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="actions">{completed ? <Link className="button primary" to={nextPath}>{next ? 'Next lesson' : 'Go to quiz'} <ArrowRight size={16} /></Link> :
-        <button className="button primary" onClick={complete} disabled={busy}>{busy ? 'Saving…' : 'Mark complete and continue'} <ArrowRight size={16} /></button>}</div>
+      {classroom.archived ? <p className="notice">This classroom is archived. <Link className="text-link" to={root}>Go to classroom</Link></p> :
+        <div className="actions">{completed ? <Link className="button primary" to={nextPath}>{next ? 'Next lesson' : 'Go to quiz'} <ArrowRight size={16} /></Link> :
+          <button className="button primary" onClick={complete} disabled={busy}>{busy ? 'Saving…' : 'Mark complete and continue'} <ArrowRight size={16} /></button>}</div>}
     </article>
   </div>;
 }
@@ -283,6 +358,10 @@ function QuizPage() {
   const [busy, setBusy] = useState(false);
   const root = `/classrooms/${id}`;
   if (!detail.data) return <><BackLink to={root}>Classroom</BackLink><Notice error={detail.error} retry={detail.retry} /></>;
+  if (detail.data.archived) return <div className="reading-page">
+    <BackLink to={root}>{detail.data.subject.title} roadmap</BackLink>
+    <h1>{detail.data.subject.title} quiz</h1><p className="notice">Restore this classroom to take the quiz.</p>
+  </div>;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
@@ -300,11 +379,12 @@ function QuizPage() {
     <div className="page-heading"><h1>{detail.data.subject.title} quiz</h1><p>Answer at least two questions correctly to pass.</p></div>
     <form onSubmit={submit} className="panel quiz-form">
       {result && <div className={`result ${result.passed ? 'success' : ''}`} role="status"><strong>{result.score}/3 correct · {result.passed ? 'Passed' : 'Keep practicing'}</strong></div>}
-      {detail.data.lessons.map(({ id: lessonId, question }, index) => <fieldset key={lessonId} disabled={busy || Boolean(result)}>
+      {detail.data.lessons.map(({ id: lessonId, title, question }, index) => <fieldset key={lessonId} disabled={busy || Boolean(result)}>
         <legend>{index + 1}. {question.text}</legend>
         {question.choices.map((choice, choiceIndex) => <label className="choice" key={choice}><input type="radio" name={lessonId} required
           checked={answers[index] === choiceIndex} onChange={() => setAnswers((current) => current.map((answer, position) => position === index ? choiceIndex : answer))} />{choice}</label>)}
         {result && <p className="feedback"><strong>{result.feedback[index].correct ? 'Correct' : `Correct answer: ${result.feedback[index].correctChoice}`}</strong> · {result.feedback[index].explanation}</p>}
+        {result && !result.feedback[index].correct && <Link className="text-link" to={`${root}/lessons/${lessonId}`}>Review {title} <ChevronRight size={15} /></Link>}
       </fieldset>)}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions">{result ? <>

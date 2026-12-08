@@ -23,6 +23,9 @@ export function openDatabase(path: string) {
       created_at TEXT NOT NULL,
       UNIQUE (session_id, subject_id)
     );
+    CREATE TABLE IF NOT EXISTS archived_classrooms (
+      classroom_id TEXT PRIMARY KEY REFERENCES classrooms(id)
+    );
     CREATE TABLE IF NOT EXISTS completions (
       classroom_id TEXT NOT NULL REFERENCES classrooms(id),
       lesson_id TEXT NOT NULL,
@@ -40,6 +43,19 @@ export function openDatabase(path: string) {
       classroom_id TEXT PRIMARY KEY REFERENCES classrooms(id),
       payload TEXT NOT NULL
     );
+
+    CREATE TRIGGER IF NOT EXISTS clear_plan_on_settings_change
+    AFTER UPDATE OF goal, daily_minutes ON classrooms
+    WHEN OLD.goal <> NEW.goal OR OLD.daily_minutes <> NEW.daily_minutes
+    BEGIN
+      DELETE FROM study_plans WHERE classroom_id = NEW.id;
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS clear_plan_on_completion
+    AFTER INSERT ON completions
+    BEGIN
+      DELETE FROM study_plans WHERE classroom_id = NEW.classroom_id;
+    END;
   `);
   return db;
 }

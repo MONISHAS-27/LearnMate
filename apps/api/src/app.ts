@@ -15,11 +15,12 @@ import { Learning } from './learning';
 import { createOpenAIPlanner, type Planner } from './planner';
 
 const SESSION_COOKIE = 'learnmate_session';
-const classroomInput = z.object({
-  subjectId: z.string().min(1).max(40),
+const settingsInput = z.object({
   goal: z.string().trim().min(3).max(240),
   dailyMinutes: z.union([z.literal(15), z.literal(30), z.literal(45)]),
 });
+const classroomInput = settingsInput.extend({ subjectId: z.string().min(1).max(40) });
+const archiveInput = z.object({ archived: z.boolean() });
 const choice = z.number().int().min(0).max(2);
 const quizInput = z.object({ answers: z.tuple([choice, choice, choice]) });
 
@@ -70,6 +71,18 @@ class LearningController {
   @Get('classrooms/:id')
   detail(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Param('id') id: string) {
     return this.learning.detail(this.session(req, res), id);
+  }
+
+  @Put('classrooms/:id/settings')
+  settings(@Req() req: Request, @Res({ passthrough: true }) res: Response,
+    @Param('id') id: string, @Body() body: unknown) {
+    return this.learning.updateSettings(this.session(req, res), id, validate(settingsInput, body));
+  }
+
+  @Put('classrooms/:id/archive')
+  archive(@Req() req: Request, @Res({ passthrough: true }) res: Response,
+    @Param('id') id: string, @Body() body: unknown) {
+    return this.learning.setArchived(this.session(req, res), id, validate(archiveInput, body).archived);
   }
 
   @Put('classrooms/:id/lessons/:lessonId/completion')

@@ -17,6 +17,14 @@ test('studies Python and sees persisted activity on the dashboard', async ({ pag
   await expect(page.getByRole('heading', { name: 'Conditions and loops' })).toBeVisible();
   await page.getByRole('link', { name: 'Python roadmap' }).click();
   await page.getByRole('link', { name: 'Take quiz' }).click();
+  await page.getByRole('radio', { name: '"123"', exact: true }).check();
+  await page.getByRole('radio', { name: '1, 2, 3', exact: true }).check();
+  await page.getByRole('radio', { name: 'result = 0', exact: true }).check();
+  await page.getByRole('button', { name: 'Submit quiz' }).click();
+  await expect(page.getByText('1/3 correct · Keep practicing')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Review Variables and types' })).toHaveAttribute('href', /\/lessons\/python-1$/);
+  await expect(page.getByRole('link', { name: 'Review Conditions and loops' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Try again' }).click();
   await page.getByRole('radio', { name: '15', exact: true }).check();
   await page.getByRole('radio', { name: '1, 2, 3', exact: true }).check();
   await page.getByRole('radio', { name: 'return result', exact: true }).check();
@@ -28,6 +36,53 @@ test('studies Python and sees persisted activity on the dashboard', async ({ pag
   await page.getByText('View activity counts').click();
   const latest = page.getByRole('table', { name: 'Weekly activity' }).locator('tbody tr').last();
   await expect(latest.getByRole('cell')).toHaveText(['1', '1']);
+});
+
+test('finds a course and updates, archives, and restores a classroom on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/courses');
+  await page.getByRole('button', { name: 'Programming' }).click();
+  await page.getByRole('searchbox', { name: 'Search courses' }).fill('TNPSC');
+  await expect(page.getByText('No matching courses')).toBeVisible();
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page.locator('.course-card')).toHaveCount(10);
+  await page.getByRole('searchbox', { name: 'Search courses' }).fill('python');
+  await expect(page.locator('.course-card')).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'Start Python' }).click();
+  await page.getByLabel('What do you want to learn?').fill('Learn simple automation');
+  await page.getByRole('button', { name: 'Create classroom' }).click();
+  await page.getByRole('button', { name: 'Generate study plan' }).click();
+  await expect(page.getByText('Built-in plan', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Edit settings' }).click();
+  await expect(page.getByLabel('What do you want to learn?')).toHaveValue('Learn simple automation');
+  await page.getByLabel('What do you want to learn?').fill('Practice Python loops');
+  await page.getByLabel('Daily study time').selectOption('15');
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.getByText('Classroom settings saved.')).toBeVisible();
+  await expect(page.getByText('15 minutes per day')).toBeVisible();
+  await expect(page.getByText('Built-in plan', { exact: true })).toHaveCount(0);
+  await page.getByRole('link', { name: /Variables and types/ }).click();
+  await page.getByRole('button', { name: 'Mark complete and continue' }).click();
+  await expect(page.getByRole('heading', { name: 'Conditions and loops' })).toBeVisible();
+  await page.getByRole('link', { name: 'Python roadmap' }).click();
+  await page.getByRole('button', { name: 'Generate study plan' }).click();
+  await expect(page.getByRole('link', { name: 'Open lesson' }).first()).toHaveAttribute('href', /\/lessons\/python-2$/);
+
+  await page.getByRole('button', { name: 'Archive classroom' }).click();
+  await expect(page.getByRole('heading', { name: 'Classroom archived' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByRole('link', { name: 'Dashboard', exact: true }).last().click();
+  await expect(page.getByText('No current classrooms')).toBeVisible();
+  await page.getByRole('button', { name: 'Archived', exact: true }).click();
+  await page.getByRole('link', { name: 'Python', exact: true }).click();
+  await page.getByRole('button', { name: 'Restore classroom' }).click();
+  await expect(page.getByText('Classroom restored.')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Practice Python loops')).toBeVisible();
+  await expect(page.getByText('1 of 3 lessons complete')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open lesson' }).first()).toHaveAttribute('href', /\/lessons\/python-2$/);
 });
 
 test('opens an exam lesson on a narrow screen', async ({ page }) => {

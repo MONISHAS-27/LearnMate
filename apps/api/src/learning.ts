@@ -1,4 +1,4 @@
-import { BadRequestException, HttpException, HttpStatus, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, HttpStatus, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { activityDays } from './database';
@@ -10,7 +10,14 @@ export interface ClassroomRow {
   subject_id: string;
   goal: string;
   daily_minutes: number;
+  archived: number;
 }
+type ClassroomSettings = { goal: string; dailyMinutes: number };
+
+const classroomSelect = `
+  SELECT c.*, a.classroom_id IS NOT NULL AS archived FROM classrooms c
+  LEFT JOIN archived_classrooms a ON a.classroom_id = c.id
+`;
 export const PASS_SCORE = 2;
 
 export class Learning {
@@ -36,26 +43,32 @@ export class Learning {
     return subject;
   }
 
-  create(sessionId: string, input: { subjectId: string; goal: string; dailyMinutes: number }) {
+  create(sessionId: string, input: ClassroomSettings & { subjectId: string }) {
     this.subject(input.subjectId);
     this.db.prepare(`
       INSERT INTO classrooms (id, session_id, subject_id, goal, daily_minutes, created_at)
       VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(session_id, subject_id) DO NOTHING
     `).run(randomUUID(), sessionId, input.subjectId, input.goal, input.dailyMinutes, this.clock().toISOString());
-    const row = this.db.prepare('SELECT * FROM classrooms WHERE session_id = ? AND subject_id = ?')
+    const row = this.db.prepare(`${classroomSelect} WHERE c.session_id = ? AND c.subject_id = ?`)
       .get(sessionId, input.subjectId) as unknown as ClassroomRow;
     return this.summary(row);
   }
 
   list(sessionId: string) {
-    return (this.db.prepare('SELECT * FROM classrooms WHERE session_id = ? ORDER BY created_at DESC, rowid DESC')
+    return (this.db.prepare(`${classroomSelect} WHERE c.session_id = ? ORDER BY c.created_at DESC, c.rowid DESC`)
       .all(sessionId) as unknown as ClassroomRow[]).map((row) => this.summary(row));
   }
 
   classroom(sessionId: string, id: string) {
-    const row = this.db.prepare('SELECT * FROM classrooms WHERE id = ? AND session_id = ?').get(id, sessionId);
+    const row = this.db.prepare(`${classroomSelect} WHERE c.id = ? AND c.session_id = ?`).get(id, sessionId);
     if (!row) throw new NotFoundException('Classroom not found.');
     return row as unknown as ClassroomRow;
+  }
+
+  private activeClassroom(sessionId: string, id: string) {
+    const row = this.classroom(sessionId, id);
+    if (row.archived) throw new ConflictException('Restore this classroom to continue studying.');
+    return row;
   }
 
   summary(row: ClassroomRow) {
@@ -67,27 +80,48 @@ export class Learning {
     const nextLessonId = subject.lessons.find(({ id }) => !completedIds.includes(id))?.id ?? null;
     return {
       id: row.id, subject: subjectSummary(subject), goal: row.goal, dailyMinutes: row.daily_minutes,
+      archived: Boolean(row.archived),
       completedIds, totalLessons: subject.lessons.length, bestScore, nextLessonId,
       isComplete: nextLessonId === null && bestScore !== null && bestScore >= PASS_SCORE,
     };
   }
 
+  updateSettings(sessionId: string, id: string, settings: ClassroomSettings) {
+    this.activeClassroom(sessionId, id);
+    this.db.prepare('UPDATE classrooms SET goal = ?, daily_minutes = ? WHERE id = ?')
+      .run(settings.goal, settings.dailyMinutes, id);
+    return this.detail(sessionId, id);
+  }
+
+  setArchived(sessionId: string, id: string, archived: boolean) {
+    this.classroom(sessionId, id);
+    if (archived) {
+      this.db.prepare('INSERT INTO archived_classrooms (classroom_id) VALUES (?) ON CONFLICT DO NOTHING').run(id);
+    } else {
+      this.db.prepare('DELETE FROM archived_classrooms WHERE classroom_id = ?').run(id);
+    }
+    return this.detail(sessionId, id);
+  }
+
   detail(sessionId: string, id: string) {
     const row = this.classroom(sessionId, id);
+    const summary = this.summary(row);
     const subject = this.subject(row.subject_id);
     const saved = this.db.prepare('SELECT payload FROM study_plans WHERE classroom_id = ?').get(id);
+    const plan = typeof saved?.payload === 'string' ? JSON.parse(saved.payload) as StudyPlan : null;
+    const focusId = summary.nextLessonId ?? subject.lessons[0].id;
     return {
-      ...this.summary(row),
+      ...summary,
       source: subject.source,
       lessons: subject.lessons.map(({ question, ...lesson }) => ({
         ...lesson, question: { text: question.text, choices: question.choices },
       })),
-      plan: typeof saved?.payload === 'string' ? JSON.parse(saved.payload) as StudyPlan : null,
+      plan: plan?.steps[0]?.lessonId === focusId ? plan : null,
     };
   }
 
   complete(sessionId: string, id: string, lessonId: string) {
-    const row = this.classroom(sessionId, id);
+    const row = this.activeClassroom(sessionId, id);
     if (!this.subject(row.subject_id).lessons.some((lesson) => lesson.id === lessonId)) {
       throw new NotFoundException('Lesson not found.');
     }
@@ -99,7 +133,7 @@ export class Learning {
   }
 
   submitQuiz(sessionId: string, id: string, answers: number[]) {
-    const row = this.classroom(sessionId, id);
+    const row = this.activeClassroom(sessionId, id);
     const feedback = this.subject(row.subject_id).lessons.map(({ question }, index) => ({
       correct: answers[index] === question.answer,
       correctChoice: question.choices[question.answer],
@@ -112,7 +146,7 @@ export class Learning {
   }
 
   async plan(sessionId: string, id: string) {
-    const row = this.classroom(sessionId, id);
+    const row = this.activeClassroom(sessionId, id);
     const summary = this.summary(row);
     if (summary.isComplete) throw new BadRequestException('You have completed this course.');
     const subject = this.subject(row.subject_id);
@@ -128,6 +162,12 @@ export class Learning {
       lessons: subject.lessons.map(({ id, title, practice }) => ({ id, title, practice, completed: summary.completedIds.includes(id) })),
       focusId: summary.nextLessonId ?? subject.lessons[0].id, quizReview: summary.nextLessonId === null,
     }, this.planner);
+    const current = this.activeClassroom(sessionId, id);
+    const progress = this.summary(current);
+    if (current.goal !== row.goal || current.daily_minutes !== row.daily_minutes ||
+      progress.completedIds.length !== summary.completedIds.length || progress.isComplete) {
+      throw new ConflictException('This classroom changed. Generate a new study plan.');
+    }
     this.db.prepare(`
       INSERT INTO study_plans (classroom_id, payload) VALUES (?, ?)
       ON CONFLICT(classroom_id) DO UPDATE SET payload = excluded.payload

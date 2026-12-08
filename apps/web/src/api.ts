@@ -9,6 +9,7 @@ export interface Classroom {
   subject: Subject;
   goal: string;
   dailyMinutes: number;
+  archived: boolean;
   completedIds: string[];
   totalLessons: number;
   bestScore: number | null;

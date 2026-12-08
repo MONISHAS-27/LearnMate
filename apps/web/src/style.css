@@ -94,6 +94,8 @@ th, td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
 .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
 .filter { padding: 7px 12px; font-size: 13px; font-weight: 650; border: 1px solid var(--line); background: white; border-radius: 30px; color: var(--muted); }
 .filter[aria-pressed="true"], .filter:hover { color: var(--green); background: #e5f1e8; border-color: #cadfd1; }
+.catalog-search { display: grid; gap: 6px; max-width: 420px; margin-bottom: 14px; }
+.catalog-search label, .classroom-form > label { font-size: 14px; font-weight: 700; }
 .catalog { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px; }
 .course-card { padding: 16px; display: flex; flex-direction: column; gap: 7px; }
 .course-top, .course-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -101,13 +103,16 @@ th, td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
 .course-card p { font-size: 14px; flex: 1; }
 .course-footer { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 8px; }
 .course-footer > span { display: flex; gap: 5px; align-items: center; }
-.create-form { padding: 18px; margin-bottom: 18px; max-width: 600px; display: grid; gap: 8px; }
-.create-form > label { font-size: 14px; font-weight: 700; }
-textarea, select { color: var(--ink); width: 100%; border: 1px solid #c9d7ce; border-radius: 8px; padding: 8px 10px; background: white; }
+.classroom-form { padding: 18px; margin-bottom: 18px; max-width: 600px; display: grid; gap: 8px; }
+textarea, select, input[type="search"] { color: var(--ink); width: 100%; border: 1px solid #c9d7ce; border-radius: 8px; padding: 8px 10px; background: white; }
 textarea { min-height: 80px; resize: vertical; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 .course-heading { display: flex; gap: 13px; align-items: center; overflow-wrap: anywhere; }
 .course-heading .course-icon { width: 50px; height: 50px; }
+.classroom-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.archive-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; margin-bottom: 16px; }
+.archive-notice h2 { font-size: 18px; }
+.classroom-status { margin-bottom: 12px; color: var(--green); }
 .classroom-grid { margin-top: 0; }
 .roadmap-list { display: grid; gap: 8px; }
 .roadmap-list a { display: grid; grid-template-columns: auto 1fr auto; gap: 11px; align-items: center; border: 1px solid var(--line); border-radius: 9px; padding: 8px; }
