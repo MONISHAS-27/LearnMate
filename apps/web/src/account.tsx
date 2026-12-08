@@ -39,9 +39,6 @@ function AccountCard({ title, children }: { title: string; children: ReactNode }
 
 export function SignInPage({ signup = false }: { signup?: boolean }) {
   const auth = useAuth();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   if (auth.data?.account) return <Navigate to={signup ? '/account' : '/'} replace />;
@@ -49,7 +46,20 @@ export function SignInPage({ signup = false }: { signup?: boolean }) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
-    if (signup && password !== confirm) {
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const emailInput = form.elements.namedItem('email') as HTMLInputElement;
+    const email = String(fields.get('email')).trim();
+    const password = String(fields.get('password'));
+    if (!emailInput.validity.valid) {
+      setError('Enter a valid email address.');
+      return;
+    }
+    if (password.length < (signup ? 8 : 1) || password.length > 128) {
+      setError(signup ? 'Use a password with 8 to 128 characters.' : 'Enter your password.');
+      return;
+    }
+    if (signup && password !== fields.get('confirm-password')) {
       setError('The passwords do not match.');
       return;
     }
@@ -66,19 +76,19 @@ export function SignInPage({ signup = false }: { signup?: boolean }) {
 
   return <AccountCard title={signup ? 'Create your account' : 'Sign in to LearnMate'}>
     <p>{signup ? 'Keep your classrooms, progress, and diary together in one account.' : 'Pick up your study plan, progress, and diary.'}</p>
-    <form className="account-form" onSubmit={submit}>
+    <form className="account-form" onSubmit={submit} noValidate>
       <label htmlFor="account-email">Email address</label>
-      <input id="account-email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)}
+      <input id="account-email" name="email" type="email" autoComplete="email"
         required maxLength={254} disabled={busy} />
       <label htmlFor="account-password">Password</label>
-      <input id="account-password" type="password" autoComplete={signup ? 'new-password' : 'current-password'}
-        value={password} onChange={(event) => setPassword(event.target.value)} required minLength={signup ? 8 : undefined}
+      <input id="account-password" name="password" type="password" autoComplete={signup ? 'new-password' : 'current-password'}
+        required minLength={signup ? 8 : undefined}
         maxLength={128} disabled={busy} aria-describedby={signup ? 'password-help' : undefined} />
       {signup && <>
         <p id="password-help" className="field-hint">Use at least 8 characters.</p>
         <label htmlFor="account-confirm">Confirm password</label>
-        <input id="account-confirm" type="password" autoComplete="new-password" value={confirm}
-          onChange={(event) => setConfirm(event.target.value)} required maxLength={128} disabled={busy} />
+        <input id="account-confirm" name="confirm-password" type="password" autoComplete="new-password"
+          required maxLength={128} disabled={busy} />
       </>}
       {error && <p className="error" role="alert">{error}</p>}
       <button className="button primary" disabled={busy || !auth.data}>{busy ? 'Please wait…' : signup ? 'Create account' : 'Sign in'}</button>
