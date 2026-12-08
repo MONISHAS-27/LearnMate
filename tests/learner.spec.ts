@@ -122,3 +122,45 @@ test('opens an exam lesson on a narrow screen', async ({ page }) => {
     .toHaveAttribute('href', 'https://www.tnpsc.gov.in/English/syllabus.html');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test('writes, reopens, and edits diary notes from the calendar heatmap', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const diary = page.getByRole('region', { name: 'Study diary' });
+  const current = diary.locator('button[aria-current="date"]');
+  const selected = diary.locator('.diary-day[aria-pressed="true"]');
+  const month = diary.locator('#diary-month-heading');
+  const originalMonth = await month.textContent();
+  const first = 'Today I completed the first chapter in Java.\nNext, I will practise loops.';
+  await diary.getByRole('textbox', { name: 'Add a note' }).fill(first);
+  await diary.getByRole('button', { name: 'Save note' }).click();
+  await expect(current).toHaveAttribute('data-level', '1');
+  await expect(diary.locator('.diary-entries p')).toHaveText(first);
+  await diary.getByRole('textbox', { name: 'Add a note' }).fill('I also reviewed variables.');
+  await diary.getByRole('button', { name: 'Save note' }).click();
+  await expect(current).toHaveAccessibleName(/2 notes$/);
+  await expect(current).toHaveAttribute('data-level', '2');
+
+  await current.focus();
+  await current.press('ArrowRight');
+  await expect(selected).toBeFocused();
+  await expect(diary.locator('.diary-entries li')).toHaveCount(0);
+  await diary.getByRole('button', { name: 'Today', exact: true }).click();
+  await expect(diary.locator('.diary-entries p')).toHaveText([first, 'I also reviewed variables.']);
+  await diary.getByRole('button', { name: 'Edit note 1' }).click();
+  await expect(diary.getByRole('textbox', { name: 'Edit note' })).toHaveValue(first);
+  await diary.getByRole('textbox', { name: 'Edit note' }).fill('Finished the Java chapter and ran the example.');
+  await diary.getByRole('button', { name: 'Save note' }).click();
+  await expect(diary.getByText('Note updated.')).toBeVisible();
+
+  await page.reload();
+  await expect(current).toHaveAttribute('data-level', '2');
+  await expect(diary.locator('.diary-entries p')).toHaveText(['Finished the Java chapter and ran the example.', 'I also reviewed variables.']);
+  await diary.getByRole('button', { name: 'Previous month' }).click();
+  await expect(month).not.toHaveText(originalMonth ?? '');
+  await expect(diary.locator('.diary-entries li')).toHaveCount(0);
+  await diary.getByRole('button', { name: 'Next month' }).click();
+  await expect(month).toHaveText(originalMonth ?? '');
+  await expect(current).toHaveAccessibleName(/2 notes$/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});

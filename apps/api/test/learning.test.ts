@@ -112,6 +112,7 @@ describe('curriculum and learning API', () => {
       DROP TRIGGER clear_plan_on_settings_change;
       DROP TRIGGER clear_plan_on_completion;
       DROP TABLE archived_classrooms;
+      DROP TABLE diary_entries;
     `);
     previousSchema.close();
 
@@ -133,12 +134,61 @@ describe('curriculum and learning API', () => {
     ]);
     const detail = await restarted.get(classroom).set('Cookie', cookie).expect(200);
     expect(detail.body.plan).toMatchObject({ source: 'built-in', steps: [{ lessonId: 'python-2' }, { lessonId: 'python-2' }, { lessonId: 'python-2' }] });
+    await restarted.post('/api/diary/2026-12-07').set('Cookie', cookie).send({ note: 'First note after the upgrade.' }).expect(201);
   });
 
   it('returns seven calendar dates across an India-time year boundary', () => {
     const days = activityDays(new Date('2026-12-31T18:31:00Z'), [], []);
     expect(days[0].date).toBe('2026-12-26');
     expect(days.at(-1)?.date).toBe('2027-01-01');
+  });
+});
+
+describe('study diary', () => {
+  it('keeps multiple notes by date and browser session, including after a restart', async () => {
+    temp = mkdtempSync(join(tmpdir(), 'learnmate-diary-'));
+    const path = join(temp, 'test.sqlite');
+    const clock = () => new Date('2026-12-08T12:00:00Z');
+    const server = await start(undefined, path, clock);
+    const empty = await server.get('/api/diary?month=2026-12').expect(200);
+    expect(empty.headers['cache-control']).toBe('private, no-store');
+    expect(empty.body).toEqual([]);
+    const cookie = String(empty.headers['set-cookie'][0]).split(';')[0];
+    const day = '/api/diary/2026-12-08';
+    const first = await server.post(day).set('Cookie', cookie)
+      .send({ note: 'Finished the first Java lesson.\nதமிழில் குறிப்புகள்.' }).expect(201);
+    const id = first.body[0].id;
+    const second = await server.post(day).set('Cookie', cookie).send({ note: 'Practised printing numbers.' }).expect(201);
+    expect(second.body.map(({ note }: { note: string }) => note)).toEqual([
+      'Finished the first Java lesson.\nதமிழில் குறிப்புகள்.', 'Practised printing numbers.',
+    ]);
+    await server.post('/api/diary/2026-11-30').set('Cookie', cookie).send({ note: 'Wrote a November entry.' }).expect(201);
+    const month = await server.get('/api/diary?month=2026-12').set('Cookie', cookie).expect(200);
+    expect(month.body).toEqual([{ day: '2026-12-08', count: 2 }]);
+    expect((await server.get('/api/diary?month=2026-12').expect(200)).body).toEqual([]);
+    expect((await server.get(day).expect(200)).body).toEqual([]);
+    await server.put(`${day}/${id}`).send({ note: 'Another browser cannot change this.' }).expect(404);
+    await server.put(`/api/diary/2026-12-09/${id}`).set('Cookie', cookie).send({ note: 'Wrong date.' }).expect(404);
+    const edit = await server.put(`${day}/${id}`).set('Cookie', cookie).send({ note: 'Finished chapter one in Java.' }).expect(200);
+    expect(edit.body[0]).toEqual({ id, note: 'Finished chapter one in Java.' });
+    await app!.close();
+    app = undefined;
+
+    const restarted = await start(undefined, path, clock);
+    expect((await restarted.get(day).set('Cookie', cookie).expect(200)).body).toEqual(edit.body);
+    expect((await restarted.get('/api/diary?month=2026-11').set('Cookie', cookie).expect(200)).body)
+      .toEqual([{ day: '2026-11-30', count: 1 }]);
+    expect((await restarted.get('/api/diary?month=2026-12').set('Cookie', cookie).expect(200)).body).toEqual(month.body);
+  });
+
+  it('validates calendar dates and rejects empty and oversized notes', async () => {
+    const server = await start();
+    await server.get('/api/diary?month=2026-13').expect(400);
+    await server.get('/api/diary/2026-02-29').expect(400);
+    await server.get('/api/diary/2028-02-29').expect(200);
+    await server.post('/api/diary/2026-12-08').send({ note: '   \n ' }).expect(400);
+    await server.post('/api/diary/2026-12-08').send({ note: 'a'.repeat(4001) }).expect(400);
+    await server.post('/api/diary/2026-12-08').set('Sec-Fetch-Site', 'cross-site').send({ note: 'Blocked.' }).expect(403);
   });
 });
 

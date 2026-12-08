@@ -218,4 +218,30 @@ export class Learning {
       quizPassMark: PASS_SCORE,
     };
   }
+
+  diaryMonth(sessionId: string, month: string) {
+    return this.db.prepare(`
+      SELECT day, COUNT(*) AS count FROM diary_entries
+      WHERE session_id = ? AND day BETWEEN ? AND ? GROUP BY day ORDER BY day
+    `).all(sessionId, `${month}-01`, `${month}-31`).map(({ day, count }) => ({ day: String(day), count: Number(count) }));
+  }
+
+  diaryDay(sessionId: string, day: string) {
+    return this.db.prepare(`
+      SELECT id, note FROM diary_entries WHERE session_id = ? AND day = ? ORDER BY created_at, rowid
+    `).all(sessionId, day).map(({ id, note }) => ({ id: String(id), note: String(note) }));
+  }
+
+  addDiaryNote(sessionId: string, day: string, note: string) {
+    this.db.prepare('INSERT INTO diary_entries (id, session_id, day, note, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(randomUUID(), sessionId, day, note, this.clock().toISOString());
+    return this.diaryDay(sessionId, day);
+  }
+
+  updateDiaryNote(sessionId: string, day: string, id: string, note: string) {
+    const { changes } = this.db.prepare('UPDATE diary_entries SET note = ? WHERE id = ? AND session_id = ? AND day = ?')
+      .run(note, id, sessionId, day);
+    if (!changes) throw new NotFoundException('Diary note not found.');
+    return this.diaryDay(sessionId, day);
+  }
 }

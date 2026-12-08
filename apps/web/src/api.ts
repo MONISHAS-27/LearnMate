@@ -44,6 +44,8 @@ export interface DashboardClassroom extends Classroom {
   quizMarks: { date: string; attempt: number; score: number }[];
 }
 export interface Dashboard { classrooms: DashboardClassroom[]; days: ActivityDay[]; quizPassMark: number }
+export interface DiaryDayCount { day: string; count: number }
+export interface DiaryEntry { id: string; note: string }
 
 export async function api<T>(path: string, options?: { method: 'POST' | 'PUT'; body?: object }): Promise<T> {
   const response = await fetch(`/api${path}`, options && {

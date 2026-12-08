@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import {
   BadRequestException, Body, Controller, Get, HttpCode, Inject, Module,
-  Param, Post, Put, Req, Res,
+  Param, Post, Put, Query, Req, Res,
 } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -23,6 +23,10 @@ const classroomInput = settingsInput.extend({ subjectId: z.string().min(1).max(4
 const archiveInput = z.object({ archived: z.boolean() });
 const choice = z.number().int().min(0).max(2);
 const quizInput = z.object({ answers: z.tuple([choice, choice, choice]) });
+const diaryMonthInput = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+const diaryDayInput = z.iso.date();
+const diaryIdInput = z.uuid();
+const diaryNoteInput = z.object({ note: z.string().max(4000).refine((note) => note.trim().length > 0) });
 
 function validate<T>(schema: z.ZodType<T>, input: unknown): T {
   const result = schema.safeParse(input);
@@ -106,6 +110,28 @@ class LearningController {
   @Get('dashboard')
   dashboard(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     return this.learning.dashboard(this.session(req, res));
+  }
+
+  @Get('diary')
+  diaryMonth(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Query('month') month: unknown) {
+    return this.learning.diaryMonth(this.session(req, res), validate(diaryMonthInput, month));
+  }
+
+  @Get('diary/:day')
+  diaryDay(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Param('day') day: string) {
+    return this.learning.diaryDay(this.session(req, res), validate(diaryDayInput, day));
+  }
+
+  @Post('diary/:day')
+  addDiaryNote(@Req() req: Request, @Res({ passthrough: true }) res: Response,
+    @Param('day') day: string, @Body() body: unknown) {
+    return this.learning.addDiaryNote(this.session(req, res), validate(diaryDayInput, day), validate(diaryNoteInput, body).note);
+  }
+
+  @Put('diary/:day/:id')
+  updateDiaryNote(@Req() req: Request, @Res({ passthrough: true }) res: Response,
+    @Param('day') day: string, @Param('id') id: string, @Body() body: unknown) {
+    return this.learning.updateDiaryNote(this.session(req, res), validate(diaryDayInput, day), validate(diaryIdInput, id), validate(diaryNoteInput, body).note);
   }
 }
 

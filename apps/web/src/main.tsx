@@ -7,6 +7,8 @@ import {
   LibraryBig, ListChecks, Pencil, Plus, Sparkles, Target, Terminal, Trophy,
 } from 'lucide-react';
 import { api, type Classroom, type Dashboard, type Detail, type QuizResult, type StudyPlan, type Subject } from './api';
+import StudyDiary from './study-diary';
+import { useData } from './use-data';
 import './style.css';
 
 const Activity = lazy(() => import('./activity'));
@@ -21,24 +23,6 @@ const courseIcons = {
 function CourseIcon({ id }: { id: string }) {
   const Icon = courseIcons[id as keyof typeof courseIcons] ?? BookOpen;
   return <span className={`course-icon icon-${id}`}><Icon size={21} aria-hidden="true" /></span>;
-}
-
-function useData<T>(path: string) {
-  const [state, setState] = useState<{ path: string; data?: T; error?: string }>({ path });
-  const [version, setVersion] = useState(0);
-  useEffect(() => {
-    let active = true;
-    api<T>(path).then(
-      (data) => { if (active) setState({ path, data }); },
-      (error: Error) => { if (active) setState({ path, error: error.message }); },
-    );
-    return () => { active = false; };
-  }, [path, version]);
-  return {
-    ...(state.path === path ? state : { path }),
-    retry: () => { setState({ path }); setVersion((value) => value + 1); },
-    update: (data: T) => setState({ path, data }),
-  };
 }
 
 function Notice({ error, retry }: { error?: string; retry?: () => void }) {
@@ -91,8 +75,11 @@ function DashboardPage() {
   const quizzes = data?.classrooms.filter(({ bestScore }) => bestScore !== null && bestScore >= data.quizPassMark).length ?? 0;
   return <>
     <div className="page-heading dashboard-heading">
-      <div><h1>Learning dashboard</h1><p>Track your lessons and quiz marks across subjects.</p></div>
-      {hasClassrooms && <Link className="button primary" to="/courses">Explore courses</Link>}
+      <div><h1>Learning dashboard</h1><p>Track your progress and keep a study diary.</p></div>
+      {data && <div className="dashboard-actions">
+        <a className="button secondary" href="#study-diary">Study diary</a>
+        {hasClassrooms && <Link className="button primary" to="/courses">Explore courses</Link>}
+      </div>}
     </div>
     {data && !hasClassrooms && <section className="hero">
       <div className="hero-copy"><span className="hero-tag"><Sparkles size={15} /> AI Study Planner</span>
@@ -118,6 +105,7 @@ function DashboardPage() {
       {hasClassrooms && <Suspense fallback={<p className="notice" role="status">Loading dashboard charts…</p>}>
         <DashboardOverview classrooms={data.classrooms} days={data.days} />
       </Suspense>}
+      <StudyDiary today={data.days[data.days.length - 1].date} />
       <div className={`dashboard-grid${hasClassrooms ? ' dashboard-with-analytics' : ''}`}>
         <section aria-labelledby="classrooms-heading">
           <div className="section-heading"><h2 id="classrooms-heading">My classrooms</h2><Link className="text-link" to="/courses">Browse courses <ArrowRight size={15} /></Link></div>

@@ -62,6 +62,12 @@ The user requested a subject count, a separate progress chart for each subject, 
 
 The API tests cover earlier database schemas, India-time boundaries, attempts with the same timestamp, browser-session isolation, and subjects without attempts. Chromium verified separate charts for multiple subjects and the subject links. The production dashboard was inspected with example data at widths from 320px to 1440px. [Dashboard screenshot](demo/learning-dashboard.png)
 
+## Study diary on December 8, 2026
+
+The user asked for a day-wise calendar where a learner could save a note such as “today i completed first chapter in java” and click the date to read it in full. The dashboard now shows a monthly heatmap shaded by each date's note count. Learners can add and edit multiple notes per day. SQLite stores the note text under the browser session, and the month endpoint returns counts alone.
+
+API tests verified browser-session isolation, previous database compatibility, date validation, multiline text, month counts, and persistence after restart. Chromium verified adding, editing, changing dates, and reopening notes. The calendar and note pane fit at widths from 320px to 1440px. [Study diary screenshot with example notes](demo/study-diary.png)
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

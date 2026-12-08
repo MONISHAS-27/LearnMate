@@ -14,6 +14,14 @@ export function openDatabase(path: string) {
       id TEXT PRIMARY KEY,
       last_plan_at INTEGER NOT NULL DEFAULT 0
     );
+    CREATE TABLE IF NOT EXISTS diary_entries (
+      id TEXT PRIMARY KEY,
+      session_id TEXT NOT NULL REFERENCES sessions(id),
+      day TEXT NOT NULL,
+      note TEXT NOT NULL CHECK (note <> ''),
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS diary_by_session_and_day ON diary_entries(session_id, day);
     CREATE TABLE IF NOT EXISTS classrooms (
       id TEXT PRIMARY KEY,
       session_id TEXT NOT NULL REFERENCES sessions(id),

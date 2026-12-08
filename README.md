@@ -35,6 +35,10 @@ Use **Archive classroom** to put a course aside. Its lessons remain readable, an
 
 The overview counts your enrolled subjects, compares how many lessons you have completed in each, and shows weekly study activity. Select a subject under **Lessons by subject** to jump to its charts. Each classroom shows cumulative lesson progress over the last seven days and marks from its latest ten quiz attempts, including attempts below the pass mark. Use **View lesson counts** or **View quiz marks** for exact values. Archived classrooms retain their charts.
 
+## Keep a study diary
+
+On the dashboard, select **Study diary** and choose a date. Enter a note and select **Save note**. You can save more than one note per day, and the calendar gets darker as the count rises. Select the date again to read the full notes or edit one. Use the month arrows to find earlier dates and **Today** to return to the current date in India time. The diary uses the same browser session and SQLite database as classroom progress. [Study diary with example notes](docs/demo/study-diary.png)
+
 ## Configure live AI
 
 The built-in planner works immediately. To try live AI, copy `.env.example` to `.env` and set `OPENAI_API_KEY` and `OPENAI_MODEL` to credentials and a Responses API model available to your OpenAI project. The model must support structured outputs. Restart the server after changing configuration.
