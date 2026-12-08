@@ -14,6 +14,25 @@ export function openDatabase(path: string) {
       id TEXT PRIMARY KEY,
       last_plan_at INTEGER NOT NULL DEFAULT 0
     );
+    CREATE TABLE IF NOT EXISTS accounts (
+      id TEXT PRIMARY KEY,
+      email TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      session_id TEXT NOT NULL UNIQUE REFERENCES sessions(id),
+      verified_at INTEGER,
+      verification_hash TEXT UNIQUE,
+      verification_expires_at INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS auth_sessions (
+      token_hash TEXT PRIMARY KEY,
+      account_id TEXT NOT NULL REFERENCES accounts(id),
+      expires_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS auth_limits (
+      key TEXT PRIMARY KEY,
+      attempts INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS diary_entries (
       id TEXT PRIMARY KEY,
       session_id TEXT NOT NULL REFERENCES sessions(id),
@@ -50,6 +69,19 @@ export function openDatabase(path: string) {
     CREATE TABLE IF NOT EXISTS study_plans (
       classroom_id TEXT PRIMARY KEY REFERENCES classrooms(id),
       payload TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS study_reminders (
+      classroom_id TEXT PRIMARY KEY REFERENCES classrooms(id),
+      reminder_time TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS reminder_deliveries (
+      classroom_id TEXT NOT NULL REFERENCES classrooms(id),
+      day TEXT NOT NULL,
+      attempts INTEGER NOT NULL,
+      lease_until INTEGER NOT NULL,
+      retry_at INTEGER NOT NULL,
+      sent_at INTEGER,
+      PRIMARY KEY (classroom_id, day)
     );
 
     CREATE TRIGGER IF NOT EXISTS clear_plan_on_settings_change

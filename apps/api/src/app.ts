@@ -9,10 +9,13 @@ import express, { type Request, type Response } from 'express';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { Accounts, AUTH_COOKIE, SESSION_DURATION, tokenPattern } from './accounts';
 import { subjects, subjectSummary } from './curriculum';
 import { openDatabase } from './database';
 import { Learning } from './learning';
+import type { Mailer } from './mail';
 import { createOpenAIPlanner, type Planner } from './planner';
+import { Reminders } from './reminders';
 
 const SESSION_COOKIE = 'learnmate_session';
 const settingsInput = z.object({
@@ -27,6 +30,21 @@ const diaryMonthInput = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const diaryDayInput = z.iso.date();
 const diaryIdInput = z.uuid();
 const diaryNoteInput = z.object({ note: z.string().max(4000).refine((note) => note.trim().length > 0) });
+const emailInput = z.string().trim().toLowerCase().pipe(z.email().max(254));
+const credentialsInput = z.object({ email: emailInput, password: z.string().min(1).max(128) });
+const signupInput = credentialsInput.extend({ password: z.string().min(8).max(128) });
+const verificationInput = z.object({ token: z.string().regex(tokenPattern) });
+const reminderInput = z.object({ time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable() });
+
+function requestCookie(req: Request, name: string) {
+  const prefix = `${name}=`;
+  return req.headers.cookie?.split(';').map((entry) => entry.trim())
+    .find((entry) => entry.startsWith(prefix))?.slice(prefix.length);
+}
+
+function cookieOptions(req: Request) {
+  return { httpOnly: true, sameSite: 'lax' as const, secure: req.secure, path: '/' };
+}
 
 function validate<T>(schema: z.ZodType<T>, input: unknown): T {
   const result = schema.safeParse(input);
@@ -36,19 +54,16 @@ function validate<T>(schema: z.ZodType<T>, input: unknown): T {
 
 @Controller('api')
 class LearningController {
-  constructor(@Inject(Learning) private learning: Learning) {}
+  constructor(@Inject(Learning) private learning: Learning, @Inject(Accounts) private accounts: Accounts) {}
 
   private session(req: Request, res: Response) {
-    const prefix = `${SESSION_COOKIE}=`;
-    const candidate = req.headers.cookie?.split(';').map((entry) => entry.trim())
-      .find((entry) => entry.startsWith(prefix))?.slice(prefix.length);
+    const account = this.accounts.current(requestCookie(req, AUTH_COOKIE));
+    if (account) return account.session_id;
+    const candidate = requestCookie(req, SESSION_COOKIE);
     const session = this.learning.session(candidate);
     if (session !== candidate) {
-      res.cookie(SESSION_COOKIE, session, {
-        httpOnly: true, sameSite: 'lax', secure: req.secure, path: '/', maxAge: 30 * 24 * 60 * 60 * 1000,
-      });
+      res.cookie(SESSION_COOKIE, session, { ...cookieOptions(req), maxAge: SESSION_DURATION });
     }
-    res.set('Cache-Control', 'private, no-store');
     return session;
   }
 
@@ -135,16 +150,78 @@ class LearningController {
   }
 }
 
+@Controller('api')
+class AccountController {
+  constructor(@Inject(Accounts) private accounts: Accounts, @Inject(Reminders) private reminders: Reminders) {}
+
+  @Get('auth/me')
+  me(@Req() req: Request) {
+    return this.accounts.status(this.accounts.current(requestCookie(req, AUTH_COOKIE)));
+  }
+
+  @Post('auth/signup')
+  async signUp(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Body() body: unknown) {
+    if (this.accounts.current(requestCookie(req, AUTH_COOKIE))) throw new BadRequestException('Sign out before creating a new account.');
+    const { rawToken, status } = await this.accounts.signUp(validate(signupInput, body), req.ip ?? '', requestCookie(req, SESSION_COOKIE));
+    res.cookie(AUTH_COOKIE, rawToken, { ...cookieOptions(req), maxAge: SESSION_DURATION });
+    res.clearCookie(SESSION_COOKIE, cookieOptions(req));
+    return status;
+  }
+
+  @Post('auth/signin')
+  @HttpCode(200)
+  async signIn(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Body() body: unknown) {
+    const { rawToken, status } = await this.accounts.signIn(validate(credentialsInput, body), req.ip ?? '', requestCookie(req, AUTH_COOKIE));
+    res.cookie(AUTH_COOKIE, rawToken, { ...cookieOptions(req), maxAge: SESSION_DURATION });
+    return status;
+  }
+
+  @Post('auth/signout')
+  @HttpCode(200)
+  signOut(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    res.clearCookie(AUTH_COOKIE, cookieOptions(req));
+    return this.accounts.signOut(requestCookie(req, AUTH_COOKIE));
+  }
+
+  @Post('auth/send-verification')
+  @HttpCode(200)
+  sendVerification(@Req() req: Request) {
+    return this.accounts.sendVerification(this.accounts.require(requestCookie(req, AUTH_COOKIE)), req.ip ?? '');
+  }
+
+  @Post('auth/verify-email')
+  @HttpCode(200)
+  verifyEmail(@Body() body: unknown) {
+    return this.accounts.verify(validate(verificationInput, body).token);
+  }
+
+  @Get('classrooms/:id/reminder')
+  reminder(@Req() req: Request, @Param('id') id: string) {
+    return this.reminders.get(this.accounts.require(requestCookie(req, AUTH_COOKIE)).session_id, id);
+  }
+
+  @Put('classrooms/:id/reminder')
+  setReminder(@Req() req: Request, @Param('id') id: string, @Body() body: unknown) {
+    const account = this.accounts.require(requestCookie(req, AUTH_COOKIE));
+    return this.reminders.set(account.session_id, id, validate(reminderInput, body).time, account.verified_at !== null);
+  }
+}
+
 export async function createApp(options: {
   databasePath?: string; planner?: Planner; clock?: () => Date; webRoot?: string; quiet?: boolean;
+  mailer?: Mailer; scheduleReminders?: boolean;
 } = {}) {
   const db = openDatabase(options.databasePath ?? process.env.DATABASE_PATH ?? 'data/learnmate.sqlite');
   const learning = new Learning(db, options.planner, options.clock);
+  const accounts = new Accounts(db, learning, options.mailer, options.clock);
+  const reminders = new Reminders(db, learning, options.mailer, options.clock);
   @Module({
-    controllers: [LearningController],
+    controllers: [LearningController, AccountController],
     providers: [
       { provide: Learning, useValue: learning },
-      { provide: 'DB_LIFECYCLE', useValue: { onApplicationShutdown: () => db.close() } },
+      { provide: Accounts, useValue: accounts },
+      { provide: Reminders, useValue: reminders },
+      { provide: 'DB_LIFECYCLE', useValue: { async onApplicationShutdown() { await reminders.close(); db.close(); } } },
     ],
   })
   class AppModule {}
@@ -153,6 +230,7 @@ export async function createApp(options: {
   app.disable('x-powered-by');
   if (process.env.TRUST_PROXY === 'true') app.set('trust proxy', 1);
   app.use('/api', (req: Request, res: Response, next: () => void) => {
+    res.set('Cache-Control', 'private, no-store');
     if (['POST', 'PUT'].includes(req.method)) {
       if (req.headers['sec-fetch-site'] === 'cross-site') {
         res.status(403).json({ message: 'Cross-site writes are unavailable.' });
@@ -170,7 +248,7 @@ export async function createApp(options: {
   if (webRoot && existsSync(join(webRoot, 'index.html'))) {
     app.use(express.static(webRoot, { index: false, redirect: false }));
     app.use((req: Request, res: Response, next: () => void) => {
-      if (req.method === 'GET' && /^\/(?:$|courses\/?$|classrooms\/[^/.]+(?:\/(?:quiz|lessons\/[^/.]+))?\/?$)/.test(req.path)) {
+      if (req.method === 'GET' && /^\/(?:$|(?:courses|signin|signup|account|verify-email)\/?$|classrooms\/[^/.]+(?:\/(?:quiz|lessons\/[^/.]+))?\/?$)/.test(req.path)) {
         res.sendFile(join(webRoot, 'index.html'));
         return;
       }
@@ -178,6 +256,7 @@ export async function createApp(options: {
     });
   }
   await app.init();
+  if (options.scheduleReminders) reminders.start();
   return app;
 }
 

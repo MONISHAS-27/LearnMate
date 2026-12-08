@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { activityDays, indiaDay } from './database';
 import { subjects, subjectSummary } from './curriculum';
-import { makePlan, type Planner, type StudyPlan } from './planner';
+import { makePlan, type PlanInput, type Planner, type StudyPlan } from './planner';
 
 export interface ClassroomRow {
   id: string;
@@ -29,7 +29,9 @@ export class Learning {
   }
 
   session(candidate?: string) {
-    if (candidate && /^[\da-f-]{36}$/.test(candidate) && this.db.prepare('SELECT 1 FROM sessions WHERE id = ?').get(candidate)) {
+    if (candidate && /^[\da-f-]{36}$/.test(candidate) && this.db.prepare(`
+      SELECT 1 FROM sessions WHERE id = ? AND NOT EXISTS (SELECT 1 FROM accounts WHERE session_id = sessions.id)
+    `).get(candidate)) {
       return candidate;
     }
     const id = randomUUID();
@@ -145,6 +147,21 @@ export class Learning {
     return { score, passed: score >= PASS_SCORE, feedback };
   }
 
+  private planInput(subject: ReturnType<Learning['subject']>, summary: ReturnType<Learning['summary']>): PlanInput {
+    return {
+      subject: subject.title, goal: summary.goal, dailyMinutes: summary.dailyMinutes,
+      lessons: subject.lessons.map(({ id, title, practice }) => ({ id, title, practice, completed: summary.completedIds.includes(id) })),
+      focusId: summary.nextLessonId ?? subject.lessons[0].id, quizReview: summary.nextLessonId === null,
+    };
+  }
+
+  async reminderPlan(sessionId: string, id: string) {
+    const classroom = this.detail(sessionId, id);
+    if (classroom.archived || classroom.isComplete) return;
+    const plan = classroom.plan ?? await makePlan(this.planInput(this.subject(classroom.subject.id), classroom));
+    return { subject: classroom.subject.title, goal: classroom.goal, steps: plan.steps };
+  }
+
   async plan(sessionId: string, id: string) {
     const row = this.activeClassroom(sessionId, id);
     const summary = this.summary(row);
@@ -157,11 +174,7 @@ export class Learning {
     if (this.planner && !reserve) {
       throw new HttpException('Wait 30 seconds before generating another study plan.', HttpStatus.TOO_MANY_REQUESTS);
     }
-    const plan = await makePlan({
-      subject: subject.title, goal: row.goal, dailyMinutes: row.daily_minutes,
-      lessons: subject.lessons.map(({ id, title, practice }) => ({ id, title, practice, completed: summary.completedIds.includes(id) })),
-      focusId: summary.nextLessonId ?? subject.lessons[0].id, quizReview: summary.nextLessonId === null,
-    }, this.planner);
+    const plan = await makePlan(this.planInput(subject, summary), this.planner);
     const current = this.activeClassroom(sessionId, id);
     const progress = this.summary(current);
     if (current.goal !== row.goal || current.daily_minutes !== row.daily_minutes ||

@@ -39,6 +39,27 @@ The overview counts your enrolled subjects, compares how many lessons you have c
 
 On the dashboard, select **Study diary** and choose a date. Enter a note and select **Save note**. You can save more than one note per day, and the calendar gets darker as the count rises. Select the date again to read the full notes or edit one. Use the month arrows to find earlier dates and **Today** to return to the current date in India time. The diary uses the same browser session and SQLite database as classroom progress. [Study diary with example notes](docs/demo/study-diary.png)
 
+## Accounts and email reminders
+
+Open **Sign in → Create an account**. Creating an account keeps the classrooms and diary from your current guest session. Sign in to the same LearnMate server from another browser to open that account's work. You can sign out from **Account**.
+
+To send email, create or edit `.env` at the repository root. Use your mail provider's sender address and SMTP values. Keep the SMTP password in server configuration.
+
+```dotenv
+APP_BASE_URL=http://localhost:3000
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_FROM=learnmate@example.com
+SMTP_USER=learnmate@example.com
+SMTP_PASS=your-provider-smtp-password
+```
+
+Use the deployed HTTPS URL for `APP_BASE_URL` when other devices need to open the links. Port 587 uses STARTTLS, and port 465 uses implicit TLS. If you run a local SMTP test server, you can use its loopback host and port with empty `SMTP_USER` and `SMTP_PASS`.
+
+1. Restart LearnMate. Open **Account**, select **Send verification email**, then follow the link from your inbox and select **Confirm email**.
+2. Open a classroom and use **Daily email reminder** to set a time in India time. The email includes the current saved study plan or a built-in plan for the next lesson.
+3. Leave the LearnMate backend running so it can send reminders. It checks every 30 seconds and keeps delivery records in SQLite to avoid resending a successful reminder on the same day. If LearnMate starts after the selected time, it can still send that day's reminder. Use **Turn off** to stop reminders for the classroom.
+
 ## Configure live AI
 
 The built-in planner works immediately. To try live AI, copy `.env.example` to `.env` and set `OPENAI_API_KEY` and `OPENAI_MODEL` to credentials and a Responses API model available to your OpenAI project. The model must support structured outputs. Restart the server after changing configuration.

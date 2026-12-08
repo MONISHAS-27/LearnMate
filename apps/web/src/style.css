@@ -123,6 +123,25 @@ th, td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
 .subject-quiz-empty { display: grid; justify-items: center; align-content: center; text-align: center; gap: 6px; min-height: 145px; }
 .subject-chart .activity-details { font-size: 14px; }
 .study-diary { margin-top: 22px; padding: clamp(12px, 2vw, 20px); scroll-margin-top: 16px; }
+.account-card { max-width: 500px; margin: clamp(12px, 5vh, 56px) auto; padding: clamp(18px, 5vw, 34px); display: grid; gap: 12px; }
+.account-card-heading { display: grid; gap: 11px; }
+.account-card h1 { font-size: clamp(26px, 4vw, 34px); }
+.account-form { display: grid; gap: 7px; margin-top: 6px; }
+.account-form label, .reminder-form label { font-size: 14px; font-weight: 700; }
+.account-form input, .reminder-form input { color: var(--ink); width: 100%; border: 1px solid #c9d7ce; border-radius: 8px; padding: 8px 10px; background: white; }
+.account-form label:not(:first-child), .account-form .button { margin-top: 6px; }
+.field-hint { font-size: 13px; }
+.account-alternate { border-top: 1px solid var(--line); margin-top: 3px; padding-top: 12px; }
+.account-email { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.account-email svg { flex-shrink: 0; color: var(--green); }
+.account-verification { display: grid; gap: 8px; border-block: 1px solid var(--line); padding-block: 14px; }
+.account-verification .button { justify-self: start; }
+.account-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.reminder-panel { margin-top: 18px; padding: 18px; }
+.reminder-email { overflow-wrap: anywhere; }
+.reminder-form { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.reminder-form > div { display: grid; gap: 5px; }
+.reminder-panel :is(.success, .error) { margin-top: 10px; }
 .diary-heading { align-items: flex-start; margin-bottom: 16px; }
 .diary-heading p { display: block; font-size: 14px; }
 .diary-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); gap: 20px; align-items: start; }

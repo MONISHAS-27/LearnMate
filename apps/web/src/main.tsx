@@ -4,9 +4,10 @@ import { BrowserRouter, Link, NavLink, Route, Routes, useLocation, useNavigate, 
 import {
   Archive, ArrowLeft, ArrowRight, BookOpen, BookOpenCheck, Braces,
   Check, ChevronRight, CircleCheck, Clock3, CodeXml, ExternalLink, GraduationCap, LayoutDashboard,
-  LibraryBig, ListChecks, Pencil, Plus, Sparkles, Target, Terminal, Trophy,
+  LibraryBig, ListChecks, Pencil, Plus, Sparkles, Target, Terminal, Trophy, UserRound,
 } from 'lucide-react';
 import { api, type Classroom, type Dashboard, type Detail, type QuizResult, type StudyPlan, type Subject } from './api';
+import { AccountPage, AuthProvider, ClassroomReminder, SignInPage, useAuth, VerifyEmailPage } from './account';
 import StudyDiary from './study-diary';
 import { useData } from './use-data';
 import './style.css';
@@ -32,6 +33,7 @@ function Notice({ error, retry }: { error?: string; retry?: () => void }) {
 
 function Shell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
+  const { data } = useAuth();
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   return <>
     <a className="skip" href="#main-content">Skip to content</a>
@@ -44,6 +46,7 @@ function Shell({ children }: { children: ReactNode }) {
         <nav aria-label="Main navigation">
           <NavLink to="/" end><LayoutDashboard size={17} /> Dashboard</NavLink>
           <NavLink to="/courses"><LibraryBig size={17} /> Courses</NavLink>
+          {data && <NavLink to={data.account ? '/account' : '/signin'}><UserRound size={17} /> {data.account ? 'Account' : 'Sign in'}</NavLink>}
         </nav>
         <Link className="button secondary top-action" to="/courses"><Plus size={16} /> New classroom</Link>
       </div>
@@ -302,6 +305,7 @@ function ClassroomPage() {
         </>}
       </section>}
     </div>
+    <ClassroomReminder id={classroom.id} active={!classroom.archived && !classroom.isComplete} />
   </>;
 }
 
@@ -394,13 +398,20 @@ function QuizPage() {
   </div>;
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><BrowserRouter><Shell>
-  <Routes>
+function App() {
+  const { data } = useAuth();
+  return <Shell><Routes key={data?.account?.id ?? 'guest'}>
     <Route path="/" element={<DashboardPage />} />
     <Route path="/courses" element={<CoursesPage />} />
     <Route path="/classrooms/:id" element={<ClassroomPage />} />
     <Route path="/classrooms/:id/lessons/:lessonId" element={<LessonPage />} />
     <Route path="/classrooms/:id/quiz" element={<QuizPage />} />
+    <Route path="/signin" element={<SignInPage key="signin" />} />
+    <Route path="/signup" element={<SignInPage key="signup" signup />} />
+    <Route path="/account" element={<AccountPage />} />
+    <Route path="/verify-email" element={<VerifyEmailPage />} />
     <Route path="*" element={<><h1>Page not found</h1><BackLink to="/">Dashboard</BackLink></>} />
-  </Routes>
-</Shell></BrowserRouter></StrictMode>);
+  </Routes></Shell>;
+}
+
+createRoot(document.getElementById('root')!).render(<StrictMode><BrowserRouter><AuthProvider><App /></AuthProvider></BrowserRouter></StrictMode>);

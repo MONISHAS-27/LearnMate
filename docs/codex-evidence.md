@@ -68,6 +68,12 @@ The user asked for a day-wise calendar where a learner could save a note such as
 
 API tests verified browser-session isolation, previous database compatibility, date validation, multiline text, month counts, and persistence after restart. Chromium verified adding, editing, changing dates, and reopening notes. The calendar and note pane fit at widths from 320px to 1440px. [Study diary screenshot with example notes](demo/study-diary.png)
 
+## Accounts and email reminders on December 8, 2026
+
+The user asked for working sign-up and sign-in pages and “the reminder notification in mail for that plan.” LearnMate added accounts with salted scrypt password hashes, opaque sessions, email verification, and a per-classroom daily reminder. A new account keeps the browser's guest classroom and diary data. The scheduler uses India time, checks course progress before sending, and records attempts and successful delivery in SQLite.
+
+API tests verified authorization, account persistence, email verification, retry behavior, and duplicate prevention across restarts. Chromium verified sign-up, sign-in, and preservation of the guest diary. A separate browser run used a local SMTP capture server to receive a verification link and a scheduled Java plan email, and verified turning reminders off. Real inbox delivery depends on the SMTP settings of the installation. [Sign-up screen](demo/sign-up.png) · [Reminder settings](demo/email-reminder.png)
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

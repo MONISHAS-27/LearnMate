@@ -164,3 +164,34 @@ test('writes, reopens, and edits diary notes from the calendar heatmap', async (
   await expect(current).toHaveAccessibleName(/2 notes$/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test('creates an account, keeps a guest diary, and signs back in', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const diary = page.getByRole('region', { name: 'Study diary' });
+  await diary.getByRole('textbox', { name: 'Add a note' }).fill('Practised Java before creating my account.');
+  await diary.getByRole('button', { name: 'Save note' }).click();
+  await expect(diary.getByText('Note saved.')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('link', { name: 'Create an account' }).click();
+  await page.getByLabel('Email address').fill('learner@example.test');
+  await page.getByLabel('Password', { exact: true }).fill('test-password-2026');
+  await page.getByLabel('Confirm password').fill('different-password');
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText('The passwords do not match.');
+  await page.getByLabel('Confirm password').fill('test-password-2026');
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible();
+  await expect(page.getByText('learner@example.test')).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+
+  await page.getByLabel('Email address').fill('learner@example.test');
+  await page.getByLabel('Password', { exact: true }).fill('wrong-password');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText('The email or password is incorrect.');
+  await page.getByLabel('Password', { exact: true }).fill('test-password-2026');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(diary.getByText('Practised Java before creating my account.')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
