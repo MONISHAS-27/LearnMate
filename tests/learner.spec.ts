@@ -36,6 +36,29 @@ test('studies Python and sees persisted activity on the dashboard', async ({ pag
   await page.getByText('View activity counts').click();
   const latest = page.getByRole('table', { name: 'Weekly activity' }).locator('tbody tr').last();
   await expect(latest.getByRole('cell')).toHaveText(['1', '1']);
+
+  await expect(page.getByRole('heading', { name: 'Classrooms by status' })).toBeVisible();
+  const python = page.getByRole('article', { name: 'Python' });
+  await python.getByText('View lesson counts').click();
+  await expect(python.getByRole('table', { name: 'Python lesson progress' }).locator('tbody tr').last().getByRole('cell')).toHaveText('1/3');
+  await python.getByText('View quiz marks').click();
+  const marks = python.getByRole('table', { name: 'Python quiz marks' }).locator('tbody tr');
+  await expect(marks).toHaveCount(2);
+  await expect(marks.first().getByRole('cell').last()).toHaveText('Below pass');
+  await expect(marks.last().getByRole('cell')).toHaveText([/\S/, '3/3', 'Passed']);
+
+  await page.getByRole('link', { name: 'Explore courses' }).click();
+  await page.getByRole('button', { name: 'Start Java', exact: true }).click();
+  await page.getByLabel('What do you want to learn?').fill('Learn Java classes');
+  await page.getByRole('button', { name: 'Create classroom' }).click();
+  await expect(page.getByRole('heading', { name: 'Java', exact: true })).toBeVisible();
+  await page.goto('/');
+  await expect(page.locator('.stat').filter({ hasText: 'Subjects enrolled' }).locator('strong')).toHaveText('2');
+  await expect(page.getByRole('article', { name: 'Java' }).getByText('No quiz attempts yet.')).toBeVisible();
+  await page.getByRole('link', { name: 'Python progress charts' }).click();
+  await expect(page).toHaveURL(/#subject-/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
 test('finds a course and updates, archives, and restores a classroom on mobile', async ({ page }) => {

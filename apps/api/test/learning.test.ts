@@ -123,6 +123,14 @@ describe('curriculum and learning API', () => {
       { date: '2026-12-07', lessons: 0, quizzes: 0 },
     ]);
     expect(dashboard.classrooms[0]).toMatchObject({ archived: false, completedIds: ['python-1'], bestScore: 3, nextLessonId: 'python-2' });
+    expect(dashboard.classrooms[0].lessonProgress.slice(-2)).toEqual([
+      { date: '2026-12-06', completed: 1 }, { date: '2026-12-07', completed: 1 },
+    ]);
+    expect(dashboard.classrooms[0].quizMarks).toEqual([
+      { date: '2026-12-06', attempt: 1, score: 0 },
+      { date: '2026-12-06', attempt: 2, score: 2 },
+      { date: '2026-12-07', attempt: 3, score: 3 },
+    ]);
     const detail = await restarted.get(classroom).set('Cookie', cookie).expect(200);
     expect(detail.body.plan).toMatchObject({ source: 'built-in', steps: [{ lessonId: 'python-2' }, { lessonId: 'python-2' }, { lessonId: 'python-2' }] });
   });
@@ -132,6 +140,42 @@ describe('curriculum and learning API', () => {
     expect(days[0].date).toBe('2026-12-26');
     expect(days.at(-1)?.date).toBe('2027-01-01');
   });
+});
+
+it('reports cumulative lesson progress and recent marks by subject and browser session', async () => {
+  let now = new Date('2026-11-29T10:00:00Z');
+  const server = await start(undefined, ':memory:', () => now);
+  const python = await createPython(server);
+  const otherBrowser = await createPython(server);
+  const java = await server.post('/api/classrooms').set('Cookie', python.cookie)
+    .send({ subjectId: 'java', goal: 'Learn Java classes', dailyMinutes: 15 }).expect(201);
+  const classroom = `/api/classrooms/${python.id}`;
+  await server.put(`${classroom}/lessons/python-1/completion`).set('Cookie', python.cookie).send({}).expect(200);
+  now = new Date('2026-12-08T10:00:00Z');
+  await server.put(`${classroom}/lessons/python-2/completion`).set('Cookie', python.cookie).send({}).expect(200);
+
+  const answersByScore = [[0, 0, 1], [1, 0, 1], [1, 2, 1], [1, 2, 0]];
+  for (let attempt = 1; attempt <= 12; attempt++) {
+    await server.post(`${classroom}/quiz-attempts`).set('Cookie', python.cookie)
+      .send({ answers: answersByScore[attempt % 4] }).expect(200);
+  }
+  await server.post(`/api/classrooms/${otherBrowser.id}/quiz-attempts`).set('Cookie', otherBrowser.cookie)
+    .send({ answers: answersByScore[3] }).expect(200);
+
+  const dashboard = (await server.get('/api/dashboard').set('Cookie', python.cookie).expect(200)).body;
+  expect(dashboard.quizPassMark).toBe(2);
+  expect(dashboard.classrooms).toHaveLength(2);
+  const pythonData = dashboard.classrooms.find(({ id }: { id: string }) => id === python.id);
+  expect(pythonData.lessonProgress).toHaveLength(7);
+  expect(pythonData.lessonProgress[0]).toEqual({ date: '2026-12-02', completed: 1 });
+  expect(pythonData.lessonProgress.at(-1)).toEqual({ date: '2026-12-08', completed: 2 });
+  expect(pythonData.quizMarks).toEqual(Array.from({ length: 10 }, (_, index) => ({
+    date: '2026-12-08', attempt: index + 3, score: (index + 3) % 4,
+  })));
+  const javaData = dashboard.classrooms.find(({ id }: { id: string }) => id === java.body.id);
+  expect(javaData.quizMarks).toEqual([]);
+  expect(javaData.lessonProgress.at(-1)).toEqual({ date: '2026-12-08', completed: 0 });
+  expect(dashboard.days.at(-1)).toMatchObject({ lessons: 1, quizzes: 1 });
 });
 
 describe('classroom settings and archive', () => {

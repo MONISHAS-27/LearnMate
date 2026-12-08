@@ -39,7 +39,11 @@ export interface QuizResult {
   feedback: { correct: boolean; correctChoice: string; explanation: string }[];
 }
 export interface ActivityDay { date: string; lessons: number; quizzes: number }
-export interface Dashboard { classrooms: Classroom[]; days: ActivityDay[] }
+export interface DashboardClassroom extends Classroom {
+  lessonProgress: { date: string; completed: number }[];
+  quizMarks: { date: string; attempt: number; score: number }[];
+}
+export interface Dashboard { classrooms: DashboardClassroom[]; days: ActivityDay[]; quizPassMark: number }
 
 export async function api<T>(path: string, options?: { method: 'POST' | 'PUT'; body?: object }): Promise<T> {
   const response = await fetch(`/api${path}`, options && {

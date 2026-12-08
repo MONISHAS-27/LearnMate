@@ -26,7 +26,7 @@ The API planner used `gpt-4.1-mini` in the live verification attempt below. The 
 ## Demo
 
 1. Open the catalog, create a Python classroom, set a 15-minute budget, and generate a plan. [Study plan in Chromium](demo/python-study-plan.png)
-2. Open the first lesson, mark it complete, and pass the quiz. Return to the dashboard and expand the activity counts to see one lesson completion and one quiz pass. [Dashboard in Chromium](demo/learning-dashboard.png)
+2. Open the first lesson, mark it complete, and pass the quiz. Return to the dashboard and expand the activity counts to see one lesson completion and one quiz pass. [Dashboard in Chromium with example data](demo/learning-dashboard.png)
 3. Open a TNPSC Group IV classroom on a narrow screen and follow the official syllabus reference from a lesson. [Mobile lesson in Chromium](demo/tnpsc-mobile-lesson.png)
 
 ## TNPSC syllabus review
@@ -55,6 +55,12 @@ The user asked to prepare both source trees after sharing a Windows terminal scr
 The user asked to improve LearnMate while leaving AI integration for later. Added catalog search, editable study goals and time budgets, a reversible archive, and links from missed quiz answers to the relevant lessons. SQLite adds the archive table to existing databases. Settings changes and new lesson completions clear stale plans while preserving completed lessons, quiz history, and first activity timestamps.
 
 The test suite covers ownership, read-only archives, archive and restore across restarts, earlier database schemas, and an in-flight plan arriving after a settings change. Chromium covered quiz review links and the search, edit, archive, and restore workflow. The production UI fit at 320px and 1360px during inspection.
+
+## Dashboard charts on December 8, 2026
+
+The user requested a subject count, a separate progress chart for each subject, and a chart of quiz test marks. The dashboard reads the saved SQLite lesson and quiz records. The charts show cumulative lesson counts over seven days in India time and the latest ten quiz attempts per subject, including zero marks. The breakdown includes archived subjects so earlier progress remains visible. Every chart has exact values in a legend, table, or progress label.
+
+The API tests cover earlier database schemas, India-time boundaries, attempts with the same timestamp, browser-session isolation, and subjects without attempts. Chromium verified separate charts for multiple subjects and the subject links. The production dashboard was inspected with example data at widths from 320px to 1440px. [Dashboard screenshot](demo/learning-dashboard.png)
 
 ## Pending checks
 

@@ -10,6 +10,8 @@ import { api, type Classroom, type Dashboard, type Detail, type QuizResult, type
 import './style.css';
 
 const Activity = lazy(() => import('./activity'));
+const DashboardOverview = lazy(() => import('./dashboard-analytics').then(({ DashboardOverview }) => ({ default: DashboardOverview })));
+const SubjectAnalytics = lazy(() => import('./dashboard-analytics').then(({ SubjectAnalytics }) => ({ default: SubjectAnalytics })));
 
 const courseIcons = {
   python: Terminal, java: Braces, html: CodeXml, css: Braces, javascript: CodeXml, dsa: Braces,
@@ -83,12 +85,16 @@ function ClassroomCard({ classroom }: { classroom: Classroom }) {
 function DashboardPage() {
   const { data, error, retry } = useData<Dashboard>('/dashboard');
   const [showArchived, setShowArchived] = useState(false);
+  const hasClassrooms = Boolean(data?.classrooms.length);
   const classrooms = data?.classrooms.filter(({ archived }) => archived === showArchived) ?? [];
   const lessons = data?.classrooms.reduce((total, item) => total + item.completedIds.length, 0) ?? 0;
-  const quizzes = data?.classrooms.filter(({ bestScore }) => bestScore !== null && bestScore >= 2).length ?? 0;
+  const quizzes = data?.classrooms.filter(({ bestScore }) => bestScore !== null && bestScore >= data.quizPassMark).length ?? 0;
   return <>
-    <div className="page-heading"><h1>Learning dashboard</h1><p>Pick up where you left off and see how far you’ve come.</p></div>
-    <section className="hero">
+    <div className="page-heading dashboard-heading">
+      <div><h1>Learning dashboard</h1><p>Track your lessons and quiz marks across subjects.</p></div>
+      {hasClassrooms && <Link className="button primary" to="/courses">Explore courses</Link>}
+    </div>
+    {data && !hasClassrooms && <section className="hero">
       <div className="hero-copy"><span className="hero-tag"><Sparkles size={15} /> AI Study Planner</span>
         <h2>Make time to learn.</h2><p>Choose a course and get a study plan that fits your goal and daily schedule.</p>
         <Link className="button primary" to="/courses">Explore courses <ArrowRight size={17} /></Link>
@@ -100,16 +106,19 @@ function DashboardPage() {
         <span className="art-paper"><BookOpen size={76} strokeWidth={1.3} /><i /><i /></span>
         <span className="art-dot" />
       </div>
-    </section>
+    </section>}
     {!data ? <Notice error={error} retry={retry} /> : <>
       <div className="stats">
-        {[[LibraryBig, data.classrooms.length, 'Classrooms'], [BookOpenCheck, lessons, 'Lessons completed'], [Trophy, quizzes, 'Quizzes passed']].map(([Icon, value, label], index) => {
+        {[[LibraryBig, data.classrooms.length, 'Subjects enrolled'], [BookOpenCheck, lessons, 'Lessons completed'], [Trophy, quizzes, 'Quizzes passed']].map(([Icon, value, label], index) => {
           const Glyph = Icon as typeof LibraryBig;
           return <div className="panel stat" key={String(label)}><span className={`stat-icon stat-${index}`}><Glyph size={20} /></span>
             <div><strong>{String(value)}</strong><span>{String(label)}</span></div></div>;
         })}
       </div>
-      <div className="dashboard-grid">
+      {hasClassrooms && <Suspense fallback={<p className="notice" role="status">Loading dashboard charts…</p>}>
+        <DashboardOverview classrooms={data.classrooms} days={data.days} />
+      </Suspense>}
+      <div className={`dashboard-grid${hasClassrooms ? ' dashboard-with-analytics' : ''}`}>
         <section aria-labelledby="classrooms-heading">
           <div className="section-heading"><h2 id="classrooms-heading">My classrooms</h2><Link className="text-link" to="/courses">Browse courses <ArrowRight size={15} /></Link></div>
           {data.classrooms.length > 0 && <div className="filters" role="group" aria-label="Classroom status">
@@ -122,7 +131,9 @@ function DashboardPage() {
               {!showArchived && <Link className="button secondary" to="/courses"><Plus size={16} /> Start a classroom</Link>}
             </div>}
         </section>
-        <Suspense fallback={<p className="notice" role="status">Loading activity…</p>}><Activity days={data.days} /></Suspense>
+        <Suspense fallback={<p className="notice" role="status">Loading progress…</p>}>
+          {hasClassrooms ? <SubjectAnalytics classrooms={data.classrooms} quizPassMark={data.quizPassMark} /> : <Activity days={data.days} />}
+        </Suspense>
       </div>
     </>}
   </>;

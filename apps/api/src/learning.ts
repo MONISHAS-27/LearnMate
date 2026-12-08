@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, HttpException, HttpStatus, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { activityDays } from './database';
+import { activityDays, indiaDay } from './database';
 import { subjects, subjectSummary } from './curriculum';
 import { makePlan, type Planner, type StudyPlan } from './planner';
 
@@ -177,7 +177,7 @@ export class Learning {
 
   dashboard(sessionId: string) {
     const completions = this.db.prepare(`
-      SELECT completed_at FROM completions JOIN classrooms ON classrooms.id = completions.classroom_id
+      SELECT classroom_id, completed_at FROM completions JOIN classrooms ON classrooms.id = completions.classroom_id
       WHERE classrooms.session_id = ?
     `).all(sessionId);
     const passes = this.db.prepare(`
@@ -186,10 +186,36 @@ export class Learning {
       WHERE classrooms.session_id = ? AND score >= ?
       GROUP BY classroom_id
     `).all(sessionId, PASS_SCORE);
+    const attempts = this.db.prepare(`
+      WITH ranked_attempts AS (
+        SELECT classroom_id, attempted_at, score,
+          COUNT(*) OVER (PARTITION BY classroom_id) AS total,
+          ROW_NUMBER() OVER (PARTITION BY classroom_id ORDER BY attempted_at DESC, quiz_attempts.id DESC) AS recency
+        FROM quiz_attempts JOIN classrooms ON classrooms.id = quiz_attempts.classroom_id
+        WHERE classrooms.session_id = ?
+      )
+      SELECT classroom_id, attempted_at, score, total - recency + 1 AS attempt
+      FROM ranked_attempts WHERE recency <= 10 ORDER BY classroom_id, attempt
+    `).all(sessionId);
+    const days = activityDays(this.clock(), completions.map(({ completed_at }) => String(completed_at)),
+      passes.map(({ first_pass }) => String(first_pass)));
     return {
-      classrooms: this.list(sessionId),
-      days: activityDays(this.clock(), completions.map(({ completed_at }) => String(completed_at)),
-        passes.map(({ first_pass }) => String(first_pass))),
+      classrooms: this.list(sessionId).map((classroom) => {
+        const completionDates = completions.filter(({ classroom_id }) => classroom_id === classroom.id)
+          .map(({ completed_at }) => indiaDay(new Date(String(completed_at))));
+        return {
+          ...classroom,
+          lessonProgress: days.map(({ date }) => ({
+            date, completed: completionDates.filter((completed) => completed <= date).length,
+          })),
+          quizMarks: attempts.filter(({ classroom_id }) => classroom_id === classroom.id)
+            .map(({ attempt, score, attempted_at }) => ({
+              attempt: Number(attempt), score: Number(score), date: indiaDay(new Date(String(attempted_at))),
+            })),
+        };
+      }),
+      days,
+      quizPassMark: PASS_SCORE,
     };
   }
 }

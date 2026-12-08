@@ -2,7 +2,7 @@
 
 LearnMate helps a beginner decide what to study today, practice it, and see their progress. Start with Python, Java, HTML, CSS, JavaScript, DSA, Aptitude, TNPSC Group IV, TNPSC Group II, or TNPSC Group IIA. Each starter course includes three lessons, three practice activities, and a short quiz.
 
-See the [Python study plan](docs/demo/python-study-plan.png), [progress dashboard](docs/demo/learning-dashboard.png), and [mobile TNPSC lesson](docs/demo/tnpsc-mobile-lesson.png) from the release demo.
+See the [Python study plan](docs/demo/python-study-plan.png), [dashboard with example chart data](docs/demo/learning-dashboard.png), and [mobile TNPSC lesson](docs/demo/tnpsc-mobile-lesson.png) from the release demo.
 
 ## Run the release
 
@@ -30,6 +30,10 @@ To develop with live reload, run `npm run dev` from the project root. This start
 Use **Search courses** and the category filters in the catalog. In a classroom, **Edit settings** changes the goal or daily study time while keeping completed lessons and quiz scores. Changes to those settings or lesson progress clear the saved plan so you can generate one for your next session.
 
 Use **Archive classroom** to put a course aside. Its lessons remain readable, and its study history stays on your dashboard. To resume, open **Dashboard → Archived**, select the classroom, and click **Restore classroom**. After a quiz, the feedback links take you to the lessons for questions you missed.
+
+## Read your dashboard
+
+The overview counts your enrolled subjects, compares how many lessons you have completed in each, and shows weekly study activity. Select a subject under **Lessons by subject** to jump to its charts. Each classroom shows cumulative lesson progress over the last seven days and marks from its latest ten quiz attempts, including attempts below the pass mark. Use **View lesson counts** or **View quiz marks** for exact values. Archived classrooms retain their charts.
 
 ## Configure live AI
 

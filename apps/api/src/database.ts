@@ -64,8 +64,12 @@ const indiaDate = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
 });
 
+export function indiaDay(date: Date) {
+  return indiaDate.format(date);
+}
+
 export function activityDays(now: Date, completions: string[], passes: string[]) {
-  const today = new Date(`${indiaDate.format(now)}T00:00:00Z`);
+  const today = new Date(`${indiaDay(now)}T00:00:00Z`);
   const days = Array.from({ length: 7 }, (_, index) => {
     const date = new Date(today);
     date.setUTCDate(date.getUTCDate() - (6 - index));
@@ -74,7 +78,8 @@ export function activityDays(now: Date, completions: string[], passes: string[])
 
   for (const [events, field] of [[completions, 'lessons'], [passes, 'quizzes']] as const) {
     for (const timestamp of events) {
-      const day = days.find(({ date }) => date === indiaDate.format(new Date(timestamp)));
+      const eventDate = indiaDay(new Date(timestamp));
+      const day = days.find(({ date }) => date === eventDate);
       if (day) day[field] += 1;
     }
   }
