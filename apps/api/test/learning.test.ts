@@ -31,6 +31,13 @@ async function createPython(server: Awaited<ReturnType<typeof start>>) {
   return { id: response.body.id as string, cookie: String(response.headers['set-cookie'][0]).split(';')[0] };
 }
 
+async function signUp(server: Awaited<ReturnType<typeof start>>, guestCookie?: string) {
+  const signup = server.post('/api/auth/signup');
+  if (guestCookie) signup.set('Cookie', guestCookie);
+  const response = await signup.send({ email: 'learner@example.test', password: 'learnmate-test-password' }).expect(201);
+  return String(response.headers['set-cookie'][0]).split(';')[0];
+}
+
 describe('curriculum and learning API', () => {
   it('serves ten courses with three lessons and one valid quiz question per lesson', async () => {
     const server = await start();
@@ -51,8 +58,7 @@ describe('curriculum and learning API', () => {
 
   it('can open, complete lessons, and pass a quiz in every starter subject', async () => {
     const server = await start(undefined, ':memory:', () => new Date('2026-12-06T12:00:00Z'));
-    const dashboard = await server.get('/api/dashboard').expect(200);
-    const cookie = String(dashboard.headers['set-cookie'][0]).split(';')[0];
+    const cookie = await signUp(server);
     for (const subject of subjects) {
       const response = await server.post('/api/classrooms').set('Cookie', cookie)
         .send({ subjectId: subject.id, goal: 'Study the basics', dailyMinutes: 15 }).expect(201);
@@ -92,7 +98,8 @@ describe('curriculum and learning API', () => {
     let now = new Date('2026-12-06T18:29:00Z');
     const clock = () => now;
     const server = await start(undefined, path, clock);
-    const { id, cookie } = await createPython(server);
+    const { id, cookie: guestCookie } = await createPython(server);
+    const cookie = await signUp(server, guestCookie);
     const classroom = `/api/classrooms/${id}`;
     const complete = () => server.put(`${classroom}/lessons/python-1/completion`).set('Cookie', cookie).send({});
     const quiz = (answers: number[]) => server.post(`${classroom}/quiz-attempts`).set('Cookie', cookie).send({ answers });
@@ -196,23 +203,24 @@ it('reports cumulative lesson progress and recent marks by subject and browser s
   let now = new Date('2026-11-29T10:00:00Z');
   const server = await start(undefined, ':memory:', () => now);
   const python = await createPython(server);
+  const cookie = await signUp(server, python.cookie);
   const otherBrowser = await createPython(server);
-  const java = await server.post('/api/classrooms').set('Cookie', python.cookie)
+  const java = await server.post('/api/classrooms').set('Cookie', cookie)
     .send({ subjectId: 'java', goal: 'Learn Java classes', dailyMinutes: 15 }).expect(201);
   const classroom = `/api/classrooms/${python.id}`;
-  await server.put(`${classroom}/lessons/python-1/completion`).set('Cookie', python.cookie).send({}).expect(200);
+  await server.put(`${classroom}/lessons/python-1/completion`).set('Cookie', cookie).send({}).expect(200);
   now = new Date('2026-12-08T10:00:00Z');
-  await server.put(`${classroom}/lessons/python-2/completion`).set('Cookie', python.cookie).send({}).expect(200);
+  await server.put(`${classroom}/lessons/python-2/completion`).set('Cookie', cookie).send({}).expect(200);
 
   const answersByScore = [[0, 0, 1], [1, 0, 1], [1, 2, 1], [1, 2, 0]];
   for (let attempt = 1; attempt <= 12; attempt++) {
-    await server.post(`${classroom}/quiz-attempts`).set('Cookie', python.cookie)
+    await server.post(`${classroom}/quiz-attempts`).set('Cookie', cookie)
       .send({ answers: answersByScore[attempt % 4] }).expect(200);
   }
   await server.post(`/api/classrooms/${otherBrowser.id}/quiz-attempts`).set('Cookie', otherBrowser.cookie)
     .send({ answers: answersByScore[3] }).expect(200);
 
-  const dashboard = (await server.get('/api/dashboard').set('Cookie', python.cookie).expect(200)).body;
+  const dashboard = (await server.get('/api/dashboard').set('Cookie', cookie).expect(200)).body;
   expect(dashboard.quizPassMark).toBe(2);
   expect(dashboard.classrooms).toHaveLength(2);
   const pythonData = dashboard.classrooms.find(({ id }: { id: string }) => id === python.id);
@@ -259,7 +267,8 @@ describe('classroom settings and archive', () => {
     const path = join(temp, 'test.sqlite');
     const clock = () => new Date('2026-12-08T12:00:00Z');
     const server = await start(undefined, path, clock);
-    const { id, cookie } = await createPython(server);
+    const { id, cookie: guestCookie } = await createPython(server);
+    const cookie = await signUp(server, guestCookie);
     const classroom = `/api/classrooms/${id}`;
     await server.put(`${classroom}/lessons/python-1/completion`).set('Cookie', cookie).send({}).expect(200);
     await server.post(`${classroom}/quiz-attempts`).set('Cookie', cookie).send({ answers: [1, 2, 0] }).expect(200);

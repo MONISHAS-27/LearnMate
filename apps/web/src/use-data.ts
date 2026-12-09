@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
-import { api } from './api';
+import { api, ApiError } from './api';
 
 export function useData<T>(path: string) {
-  const [state, setState] = useState<{ path: string; data?: T; error?: string }>({ path });
+  const [state, setState] = useState<{ path: string; data?: T; error?: string; errorStatus?: number }>({ path });
   const [version, setVersion] = useState(0);
   useEffect(() => {
     let active = true;
     api<T>(path).then(
       (data) => { if (active) setState({ path, data }); },
-      (error: Error) => { if (active) setState({ path, error: error.message }); },
+      (error: Error) => {
+        if (active) setState({ path, error: error.message, errorStatus: error instanceof ApiError ? error.status : undefined });
+      },
     );
     return () => { active = false; };
   }, [path, version]);

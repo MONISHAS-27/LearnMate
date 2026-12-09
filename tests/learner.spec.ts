@@ -1,6 +1,12 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+async function createLearner(page: Page, email: string) {
+  const response = await page.request.post('/api/auth/signup', { data: { email, password: 'test-password-2026' } });
+  expect(response.status()).toBe(201);
+}
 
 test('studies Python and sees persisted activity on the dashboard', async ({ page }) => {
+  await createLearner(page, 'python@example.com');
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Learning dashboard' })).toBeVisible();
   await page.getByRole('link', { name: 'Explore courses' }).click();
@@ -62,6 +68,7 @@ test('studies Python and sees persisted activity on the dashboard', async ({ pag
 });
 
 test('finds a course and updates, archives, and restores a classroom on mobile', async ({ page }) => {
+  await createLearner(page, 'classroom@example.com');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/courses');
   await page.getByRole('button', { name: 'Programming' }).click();
@@ -124,6 +131,7 @@ test('opens an exam lesson on a narrow screen', async ({ page }) => {
 });
 
 test('writes, reopens, and edits diary notes from the calendar heatmap', async ({ page }) => {
+  await createLearner(page, 'diary@example.com');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   const diary = page.getByRole('region', { name: 'Study diary' });
@@ -165,15 +173,18 @@ test('writes, reopens, and edits diary notes from the calendar heatmap', async (
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
-test('creates an account, keeps a guest diary, and signs back in', async ({ page }) => {
+test('requires sign-in for the dashboard and preserves guest notes on sign-up', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  const day = new Intl.DateTimeFormat('en-CA', { dateStyle: 'short', timeZone: 'Asia/Kolkata' }).format(new Date());
+  const note = 'Practised Java before creating my account.';
+  const saved = await page.request.post(`/api/diary/${day}`, { data: { note } });
+  expect(saved.status()).toBe(201);
   await page.goto('/');
+  await expect(page).toHaveURL(/\/signin$/);
+  await expect(page.getByRole('link', { name: 'Dashboard', exact: true })).toHaveCount(0);
   const diary = page.getByRole('region', { name: 'Study diary' });
-  await diary.getByRole('textbox', { name: 'Add a note' }).fill('Practised Java before creating my account.');
-  await diary.getByRole('button', { name: 'Save note' }).click();
-  await expect(diary.getByText('Note saved.')).toBeVisible();
+  await expect(diary).toHaveCount(0);
 
-  await page.getByRole('link', { name: 'Sign in', exact: true }).click();
   await page.getByRole('link', { name: 'Create an account' }).click();
   const signup = page.getByRole('region', { name: 'Create your account' });
   await signup.getByLabel('Email address').fill('learner@example.com');
@@ -188,12 +199,23 @@ test('creates an account, keeps a guest diary, and signs back in', async ({ page
   await page.getByRole('button', { name: 'Sign out' }).click();
 
   const signin = page.getByRole('region', { name: 'Sign in to LearnMate' });
+  await expect(signin).toBeVisible();
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/signin$/);
+  await expect(diary).toHaveCount(0);
   await signin.getByLabel('Email address').fill('learner@example.com');
   await signin.getByLabel('Password', { exact: true }).fill('wrong-password');
   await signin.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(signin.getByRole('alert')).toHaveText('The email or password is incorrect.');
   await signin.getByLabel('Password', { exact: true }).fill('test-password-2026');
   await signin.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(diary.getByText('Practised Java before creating my account.')).toBeVisible();
+  await expect(diary.getByText(note)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  await page.getByRole('link', { name: 'Courses', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Explore courses' })).toBeVisible();
+  expect((await page.request.post('/api/auth/signout', { data: {} })).status()).toBe(200);
+  await page.getByRole('link', { name: 'Dashboard', exact: true }).click();
+  await expect(signin).toBeVisible();
+  await expect(diary).toHaveCount(0);
 });

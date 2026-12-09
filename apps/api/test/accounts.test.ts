@@ -29,6 +29,7 @@ it('creates a persistent account, claims existing guest data, and revokes the co
   const room = await guest.post('/api/classrooms').send(classroom).expect(201);
   const guestCookie = String(room.headers['set-cookie'][0]).split(';')[0];
   await guest.post('/api/diary/2026-12-08').send({ note: 'My Java notes' }).expect(201);
+  await guest.get('/api/dashboard').expect(401);
 
   await guest.post('/api/auth/signup').send({ ...credentials, password: 'short' }).expect(400);
   const signedUp = await guest.post('/api/auth/signup').send(credentials).expect(201);
@@ -37,6 +38,7 @@ it('creates a persistent account, claims existing guest data, and revokes the co
   expect(authorization).toMatch(/^learnmate_auth=.*HttpOnly.*SameSite=Lax/);
   const accountCookie = authorization.split(';')[0];
   await guest.get('/api/classrooms/' + room.body.id).expect(200);
+  expect((await guest.get('/api/dashboard').expect(200)).body.classrooms[0].id).toBe(room.body.id);
   await request(server).get('/api/classrooms/' + room.body.id).set('Cookie', guestCookie).expect(404);
   await request(server).post('/api/auth/signup').send({ ...credentials, email: 'STUDENT@EXAMPLE.TEST' }).expect(409);
   await request(server).post('/api/auth/signin').send({ ...credentials, password: 'incorrect' }).expect(401);
@@ -52,6 +54,7 @@ it('creates a persistent account, claims existing guest data, and revokes the co
   await restarted.post('/api/auth/signout').set('Cookie', accountCookie).send({}).expect(200);
   expect((await restarted.get('/api/auth/me').set('Cookie', accountCookie).expect(200)).body.account).toBeNull();
   await restarted.get('/api/classrooms/' + room.body.id).set('Cookie', accountCookie).expect(404);
+  await restarted.get('/api/dashboard').set('Cookie', accountCookie).expect(401);
 });
 
 it('verifies the account and delivers a scheduled current plan once, including after an SMTP retry', async () => {

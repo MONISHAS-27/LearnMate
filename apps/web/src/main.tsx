@@ -1,6 +1,6 @@
 import { StrictMode, Suspense, lazy, useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   Archive, ArrowLeft, ArrowRight, BookOpen, BookOpenCheck, Braces,
   Check, ChevronRight, CircleCheck, Clock3, CodeXml, ExternalLink, GraduationCap, LayoutDashboard,
@@ -44,7 +44,7 @@ function Shell({ children }: { children: ReactNode }) {
           <span>LearnMate<span className="brand-accent"> AI</span></span>
         </Link>
         <nav aria-label="Main navigation">
-          <NavLink to="/" end><LayoutDashboard size={17} /> Dashboard</NavLink>
+          {data?.account && <NavLink to="/" end><LayoutDashboard size={17} /> Dashboard</NavLink>}
           <NavLink to="/courses"><LibraryBig size={17} /> Courses</NavLink>
           {data && <NavLink to={data.account ? '/account' : '/signin'}><UserRound size={17} /> {data.account ? 'Account' : 'Sign in'}</NavLink>}
         </nav>
@@ -70,21 +70,27 @@ function ClassroomCard({ classroom }: { classroom: Classroom }) {
 }
 
 function DashboardPage() {
-  const { data, error, retry } = useData<Dashboard>('/dashboard');
+  const auth = useAuth();
+  const { data, error, errorStatus, retry } = useData<Dashboard>('/dashboard');
   const [showArchived, setShowArchived] = useState(false);
-  const hasClassrooms = Boolean(data?.classrooms.length);
-  const classrooms = data?.classrooms.filter(({ archived }) => archived === showArchived) ?? [];
-  const lessons = data?.classrooms.reduce((total, item) => total + item.completedIds.length, 0) ?? 0;
-  const quizzes = data?.classrooms.filter(({ bestScore }) => bestScore !== null && bestScore >= data.quizPassMark).length ?? 0;
+  useEffect(() => {
+    if (errorStatus === 401 && auth.data?.account) auth.update({ ...auth.data, account: null });
+  }, [auth, errorStatus]);
+  if (!data) return <Notice error={errorStatus === 401 ? undefined : error} retry={retry} />;
+
+  const hasClassrooms = data.classrooms.length > 0;
+  const classrooms = data.classrooms.filter(({ archived }) => archived === showArchived);
+  const lessons = data.classrooms.reduce((total, item) => total + item.completedIds.length, 0);
+  const quizzes = data.classrooms.filter(({ bestScore }) => bestScore !== null && bestScore >= data.quizPassMark).length;
   return <>
     <div className="page-heading dashboard-heading">
       <div><h1>Learning dashboard</h1><p>Track your progress and keep a study diary.</p></div>
-      {data && <div className="dashboard-actions">
+      <div className="dashboard-actions">
         <a className="button secondary" href="#study-diary">Study diary</a>
         {hasClassrooms && <Link className="button primary" to="/courses">Explore courses</Link>}
-      </div>}
+      </div>
     </div>
-    {data && !hasClassrooms && <section className="hero">
+    {!hasClassrooms && <section className="hero">
       <div className="hero-copy"><span className="hero-tag"><Sparkles size={15} /> AI Study Planner</span>
         <h2>Make time to learn.</h2><p>Choose a course and get a study plan that fits your goal and daily schedule.</p>
         <Link className="button primary" to="/courses">Explore courses <ArrowRight size={17} /></Link>
@@ -97,37 +103,41 @@ function DashboardPage() {
         <span className="art-dot" />
       </div>
     </section>}
-    {!data ? <Notice error={error} retry={retry} /> : <>
-      <div className="stats">
-        {[[LibraryBig, data.classrooms.length, 'Subjects enrolled'], [BookOpenCheck, lessons, 'Lessons completed'], [Trophy, quizzes, 'Quizzes passed']].map(([Icon, value, label], index) => {
-          const Glyph = Icon as typeof LibraryBig;
-          return <div className="panel stat" key={String(label)}><span className={`stat-icon stat-${index}`}><Glyph size={20} /></span>
-            <div><strong>{String(value)}</strong><span>{String(label)}</span></div></div>;
-        })}
-      </div>
-      {hasClassrooms && <Suspense fallback={<p className="notice" role="status">Loading dashboard charts…</p>}>
-        <DashboardOverview classrooms={data.classrooms} days={data.days} />
-      </Suspense>}
-      <StudyDiary today={data.days[data.days.length - 1].date} />
-      <div className={`dashboard-grid${hasClassrooms ? ' dashboard-with-analytics' : ''}`}>
-        <section aria-labelledby="classrooms-heading">
-          <div className="section-heading"><h2 id="classrooms-heading">My classrooms</h2><Link className="text-link" to="/courses">Browse courses <ArrowRight size={15} /></Link></div>
-          {data.classrooms.length > 0 && <div className="filters" role="group" aria-label="Classroom status">
-            <button className="filter" aria-pressed={!showArchived} onClick={() => setShowArchived(false)}>Current</button>
-            <button className="filter" aria-pressed={showArchived} onClick={() => setShowArchived(true)}>Archived</button>
+    <div className="stats">
+      {[[LibraryBig, data.classrooms.length, 'Subjects enrolled'], [BookOpenCheck, lessons, 'Lessons completed'], [Trophy, quizzes, 'Quizzes passed']].map(([Icon, value, label], index) => {
+        const Glyph = Icon as typeof LibraryBig;
+        return <div className="panel stat" key={String(label)}><span className={`stat-icon stat-${index}`}><Glyph size={20} /></span>
+          <div><strong>{String(value)}</strong><span>{String(label)}</span></div></div>;
+      })}
+    </div>
+    {hasClassrooms && <Suspense fallback={<p className="notice" role="status">Loading dashboard charts…</p>}>
+      <DashboardOverview classrooms={data.classrooms} days={data.days} />
+    </Suspense>}
+    <StudyDiary today={data.days[data.days.length - 1].date} />
+    <div className={`dashboard-grid${hasClassrooms ? ' dashboard-with-analytics' : ''}`}>
+      <section aria-labelledby="classrooms-heading">
+        <div className="section-heading"><h2 id="classrooms-heading">My classrooms</h2><Link className="text-link" to="/courses">Browse courses <ArrowRight size={15} /></Link></div>
+        {data.classrooms.length > 0 && <div className="filters" role="group" aria-label="Classroom status">
+          <button className="filter" aria-pressed={!showArchived} onClick={() => setShowArchived(false)}>Current</button>
+          <button className="filter" aria-pressed={showArchived} onClick={() => setShowArchived(true)}>Archived</button>
+        </div>}
+        {classrooms.length > 0 ? <div className="list">{classrooms.map((classroom) => <ClassroomCard key={classroom.id} classroom={classroom} />)}</div> :
+          <div className="panel empty-classrooms"><span className="heading-icon"><BookOpen size={24} /></span>
+            <h3>{showArchived ? 'No archived classrooms' : 'No current classrooms'}</h3>
+            {!showArchived && <Link className="button secondary" to="/courses"><Plus size={16} /> Start a classroom</Link>}
           </div>}
-          {classrooms.length > 0 ? <div className="list">{classrooms.map((classroom) => <ClassroomCard key={classroom.id} classroom={classroom} />)}</div> :
-            <div className="panel empty-classrooms"><span className="heading-icon"><BookOpen size={24} /></span>
-              <h3>{showArchived ? 'No archived classrooms' : 'No current classrooms'}</h3>
-              {!showArchived && <Link className="button secondary" to="/courses"><Plus size={16} /> Start a classroom</Link>}
-            </div>}
-        </section>
-        <Suspense fallback={<p className="notice" role="status">Loading progress…</p>}>
-          {hasClassrooms ? <SubjectAnalytics classrooms={data.classrooms} quizPassMark={data.quizPassMark} /> : <Activity days={data.days} />}
-        </Suspense>
-      </div>
-    </>}
+      </section>
+      <Suspense fallback={<p className="notice" role="status">Loading progress…</p>}>
+        {hasClassrooms ? <SubjectAnalytics classrooms={data.classrooms} quizPassMark={data.quizPassMark} /> : <Activity days={data.days} />}
+      </Suspense>
+    </div>
   </>;
+}
+
+function DashboardRoute() {
+  const { data, error, retry } = useAuth();
+  if (!data) return <Notice error={error} retry={retry} />;
+  return data.account ? <DashboardPage /> : <Navigate to="/signin" replace />;
 }
 
 type ClassroomSettings = Pick<Classroom, 'goal' | 'dailyMinutes'>;
@@ -401,7 +411,7 @@ function QuizPage() {
 function App() {
   const { data } = useAuth();
   return <Shell><Routes key={data?.account?.id ?? 'guest'}>
-    <Route path="/" element={<DashboardPage />} />
+    <Route path="/" element={<DashboardRoute />} />
     <Route path="/courses" element={<CoursesPage />} />
     <Route path="/classrooms/:id" element={<ClassroomPage />} />
     <Route path="/classrooms/:id/lessons/:lessonId" element={<LessonPage />} />

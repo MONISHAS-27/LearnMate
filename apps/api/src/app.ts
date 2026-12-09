@@ -123,8 +123,9 @@ class LearningController {
   }
 
   @Get('dashboard')
-  dashboard(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    return this.learning.dashboard(this.session(req, res));
+  dashboard(@Req() req: Request) {
+    const account = this.accounts.require(requestCookie(req, AUTH_COOKIE));
+    return this.learning.dashboard(account.session_id);
   }
 
   @Get('diary')

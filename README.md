@@ -41,7 +41,7 @@ On the dashboard, select **Study diary** and choose a date. Enter a note and sel
 
 ## Accounts and email reminders
 
-Open **Sign in → Create an account**. Creating an account keeps the classrooms and diary from your current guest session. Sign in to the same LearnMate server from another browser to open that account's work. You can sign out from **Account**.
+The dashboard opens after you sign in. To get started, select **Create an account** on the sign-in page. Creating an account keeps the classrooms and diary from your current guest session. Sign in to the same LearnMate server from another browser to open that account's work. You can sign out from **Account**.
 
 To send email, create or edit `.env` at the repository root. Use your mail provider's sender address and SMTP values. Keep the SMTP password in server configuration.
 

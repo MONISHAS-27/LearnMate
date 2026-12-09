@@ -47,6 +47,12 @@ export interface Dashboard { classrooms: DashboardClassroom[]; days: ActivityDay
 export interface DiaryDayCount { day: string; count: number }
 export interface DiaryEntry { id: string; note: string }
 
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
 export async function api<T>(path: string, options?: { method: 'POST' | 'PUT'; body?: object }): Promise<T> {
   const response = await fetch(`/api${path}`, options && {
     method: options.method,
@@ -55,7 +61,7 @@ export async function api<T>(path: string, options?: { method: 'POST' | 'PUT'; b
   });
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { message?: string } | null;
-    throw new Error(body?.message ?? 'Something went wrong. Try again.');
+    throw new ApiError(body?.message ?? 'Something went wrong. Try again.', response.status);
   }
   return response.json() as Promise<T>;
 }

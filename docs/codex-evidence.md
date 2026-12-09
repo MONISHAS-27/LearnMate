@@ -74,6 +74,12 @@ The user asked for working sign-up and sign-in pages and “the reminder notific
 
 API tests verified authorization, account persistence, email verification, retry behavior, and duplicate prevention across restarts. Chromium verified sign-up, sign-in, and preservation of the guest diary. A separate browser run used a local SMTP capture server to receive a verification link and a scheduled Java plan email, and verified turning reminders off. Real inbox delivery depends on the SMTP settings of the installation. [Sign-up screen](demo/sign-up.png) · [Reminder settings](demo/email-reminder.png)
 
+## Dashboard sign-in on December 9, 2026
+
+The user asked, “if user is not signin then dont show the app dashboard page.” The dashboard checks for an active account before rendering and sends signed-out visitors to the sign-in page. The dashboard API requires an authenticated session. Visitors can create an account from the sign-in page.
+
+Type checks, the production build, 18 API tests, and five Chromium scenarios passed. The tests verified direct visits while signed out, dashboard access after sign-in, rejection of revoked sessions, and preservation of existing guest diary notes at sign-up.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.
