@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createApp } from '../src/app';
+import { createApp, serverPlanner } from '../src/app';
 import { subjects } from '../src/curriculum';
 import { activityDays } from '../src/database';
 import { type PlanInput, type Planner } from '../src/planner';
@@ -306,6 +306,46 @@ function plannerSteps(input: PlanInput, lessonId = input.focusId, minutes = 10) 
 }
 
 describe('study planner', () => {
+  it.each([
+    { outcome: 'a valid response', status: 200, reply: 'valid', source: 'ai' },
+    { outcome: 'a model that has not been downloaded', status: 404, reply: 'missing', source: 'built-in' },
+    { outcome: 'invalid JSON', status: 200, reply: 'malformed', source: 'built-in' },
+  ])('connects to Ollama and handles $outcome', async ({ status, reply, source }) => {
+    const fetchOllama = vi.fn(async (_url: URL, init: RequestInit) => {
+      const sent = JSON.parse(String(init.body));
+      const input = JSON.parse(sent.messages[1].content) as PlanInput & { minutesPerStep: number };
+      const content = reply === 'valid' ? JSON.stringify({
+        steps: ['Read the example.', 'Try the practice task.', 'Recall one idea.'].map((task) =>
+          ({ lessonId: input.focusId, task, minutes: input.minutesPerStep })),
+      }) : 'not a JSON study plan';
+      return Response.json({ message: { content } }, { status });
+    });
+    vi.stubGlobal('fetch', fetchOllama);
+    try {
+      const server = await start(serverPlanner({ OLLAMA_MODEL: 'qwen2.5:1.5b',
+        OPENAI_API_KEY: 'test-unused-key', OPENAI_MODEL: 'test-unused-model' }));
+      const { id, cookie } = await createPython(server);
+      const base = `/api/classrooms/${id}`;
+      const plan = (await server.post(`${base}/study-plan`).set('Cookie', cookie).send({}).expect(200)).body;
+      expect(plan.source).toBe(source);
+      expect(plan.steps).toHaveLength(3);
+      expect((await server.get(base).set('Cookie', cookie).expect(200)).body.plan).toEqual(plan);
+      expect(fetchOllama).toHaveBeenCalledOnce();
+      const [url, init] = fetchOllama.mock.calls[0];
+      expect(url.href).toBe('http://127.0.0.1:11434/api/chat');
+      expect(init.method).toBe('POST');
+      expect(init.headers).toEqual({ 'Content-Type': 'application/json' });
+      expect(JSON.parse(String(init.body))).toMatchObject({
+        model: 'qwen2.5:1.5b', stream: false,
+        format: { properties: { steps: { minItems: 3, maxItems: 3, items: {
+          properties: { lessonId: { enum: ['python-1', 'python-2', 'python-3'] }, minutes: { enum: [10] } },
+        } } } },
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('rejects an in-flight plan generated for outdated classroom settings', async () => {
     const started = Promise.withResolvers<PlanInput>();
     const output = Promise.withResolvers<unknown>();

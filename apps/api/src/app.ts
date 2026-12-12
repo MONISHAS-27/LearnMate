@@ -14,7 +14,7 @@ import { subjects, subjectSummary } from './curriculum';
 import { openDatabase } from './database';
 import { Learning } from './learning';
 import type { Mailer } from './mail';
-import { createOpenAIPlanner, type Planner } from './planner';
+import { createOllamaPlanner, createOpenAIPlanner, type Planner } from './planner';
 import { Reminders } from './reminders';
 
 const SESSION_COOKIE = 'learnmate_session';
@@ -279,6 +279,8 @@ export async function createApp(options: {
   return app;
 }
 
-export function serverPlanner() {
-  return createOpenAIPlanner(process.env.OPENAI_API_KEY, process.env.OPENAI_MODEL);
+export function serverPlanner(env: NodeJS.ProcessEnv = process.env) {
+  const model = env.OLLAMA_MODEL?.trim();
+  if (model) return createOllamaPlanner(model, env.OLLAMA_BASE_URL?.trim() || 'http://127.0.0.1:11434');
+  return createOpenAIPlanner(env.OPENAI_API_KEY, env.OPENAI_MODEL);
 }

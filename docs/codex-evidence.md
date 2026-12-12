@@ -90,6 +90,12 @@ The user asked for a password visibility eye on sign-in and a forgot-password op
 
 The production build, type checks, 20 API tests, and six Chromium scenarios passed. API checks covered generic reset replies, link replacement and expiry, concurrent attempts, and session revocation. An additional Chromium run at 320px used a local SMTP capture server to open an actual reset email and verify the new password, blocked link reuse, and retained classroom.
 
+## Local AI planner on December 12, 2026
+
+The user asked, “next step we have to connect the free ai.” LearnMate can now send study-plan requests to a local or private Ollama server. The documented Windows setup uses `qwen2.5:1.5b` without a provider key or per-request fee. The request asks for three steps with equal time allocations and curriculum lesson IDs. Existing validation checks the focus lesson and total time before saving. The OpenAI configuration remains available, and an unavailable model produces a built-in plan.
+
+Type checks, the production build, 23 API tests, and six Chromium scenarios passed. An additional production browser check used a local Ollama API test server. Chromium displayed and reloaded an **AI-generated plan**, then displayed a **Built-in plan** after the test server returned a model-not-found error. The Cloud network denied the model registry request, so the Qwen model itself was not run in this check.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

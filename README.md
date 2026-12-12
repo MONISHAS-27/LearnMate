@@ -62,11 +62,25 @@ Use the deployed HTTPS URL for `APP_BASE_URL` when other devices need to open th
 2. Open a classroom and use **Daily email reminder** to set a time in India time. The email includes the current saved study plan or a built-in plan for the next lesson.
 3. Leave the LearnMate backend running so it can send reminders. It checks every 30 seconds and keeps delivery records in SQLite to avoid resending a successful reminder on the same day. If LearnMate starts after the selected time, it can still send that day's reminder. Use **Turn off** to stop reminders for the classroom.
 
-## Configure live AI
+## Use a free local AI model
 
-The built-in planner works immediately. To try live AI, copy `.env.example` to `.env` and set `OPENAI_API_KEY` and `OPENAI_MODEL` to credentials and a Responses API model available to your OpenAI project. The model must support structured outputs. Restart the server after changing configuration.
+1. Install [Ollama for Windows](https://ollama.com/download/windows), then run `ollama pull qwen2.5:1.5b` in a terminal. Keep Ollama running.
+2. Add the following to your existing LearnMate `.env` next to `package.json`. If you’re setting up a fresh copy, first copy `.env.example` to `.env`.
 
-Open a classroom, select **Generate study plan**, and look for **AI-generated plan**. The server validates each step's lesson ID and time allocation and saves the plan. A missing key or model, timeout, provider failure, or invalid response produces a labeled **Built-in plan**. The provider's billing is separate from a ChatGPT subscription. For a hosted demo, configure the secret on the server and allow outbound HTTPS to `api.openai.com`.
+   ```dotenv
+   OLLAMA_MODEL=qwen2.5:1.5b
+   OLLAMA_BASE_URL=http://127.0.0.1:11434
+   ```
+
+3. Restart LearnMate, open a classroom, and select **Generate study plan**. A successful model response shows **AI-generated plan**. After the initial model download, Ollama can generate plans on your computer without an AI API key or per-request fee.
+
+For a hosted release, run Ollama on the LearnMate server or on a private service the backend can reach. Set `OLLAMA_BASE_URL` to that service's internal URL. Users can generate plans from their browsers with the server's shared model. Keep Ollama's API on loopback or a private network.
+
+## Configure OpenAI instead
+
+Leave `OLLAMA_MODEL` empty and set `OPENAI_API_KEY` and `OPENAI_MODEL` in the server configuration. Choose a Responses API model that supports structured outputs. The provider's billing is separate from a ChatGPT subscription. Restart LearnMate after changing the configuration.
+
+LearnMate validates lesson IDs and time allocations before saving any AI plan. With no AI provider configured, or if the model is unavailable, times out, or sends invalid output, the classroom shows a **Built-in plan**.
 
 ## Checks and demo
 
