@@ -70,9 +70,11 @@ Use the deployed HTTPS URL for `APP_BASE_URL` when other devices need to open th
 
 ## Use NVIDIA's hosted developer API
 
-1. Sign in to NVIDIA Build and get an API key for Nemotron 3 Super. [NVIDIA model and API key](https://build.nvidia.com/nvidia/nemotron-3-super-120b-a12b)
+1. Sign in to NVIDIA Build and use an NVIDIA Developer API key. [Nemotron 3.5 Super VL](https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b)
 2. Add `NVIDIA_API_KEY=your_nvidia_key` to your existing `.env` next to `package.json`, or set it as a secret on your deployment. Restart LearnMate.
-3. Generate a study plan or a custom classroom. LearnMate uses the hosted `nvidia/nemotron-3-super-120b-a12b` model and validates its lesson and study-plan responses before saving.
+3. Generate a study plan or a custom classroom. LearnMate defaults to `nvidia/nemotron-3.5-super-vl-120b-a12b` and validates its lesson and study-plan responses before saving.
+
+To use another active NVIDIA chat model, set `NVIDIA_MODEL` to the exact `model` value from its NVIDIA Build API example and restart LearnMate. HTTP 410 means the configured endpoint has been retired.
 
 NVIDIA developer access is subject to your account's available quota and terms. The backend needs HTTPS access to `integrate.api.nvidia.com`. A configured NVIDIA key takes priority over OpenRouter, Ollama, and OpenAI. [NVIDIA API catalog](https://build.nvidia.com/)
 

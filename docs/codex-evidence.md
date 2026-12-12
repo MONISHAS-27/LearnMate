@@ -120,6 +120,12 @@ After seeing an error generating a baking course, the user asked if LearnMate co
 
 Type checks, the production build, 33 API tests, and seven Chromium scenarios passed. A separate production browser check used simulated NVIDIA responses to recover from a truncated draft, open the full 12-session flowchart, and verify that a later quota error left the form intact and saved no partial classroom. The Cloud network blocked access to the live NVIDIA endpoint.
 
+## NVIDIA model retirement on December 12, 2026
+
+The user reported HTTP 410 during custom-course creation and shared NVIDIA Build's deprecation screen for Nemotron 3 Super. LearnMate now defaults to Nemotron 3.5 Super VL using the full NVIDIA Build API ID. Operators can override it with `NVIDIA_MODEL`. HTTP 410 identifies a retired NVIDIA endpoint and directs the operator to update the model ID. [NVIDIA Build API reference](https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b/apireference)
+
+The production build, type checks, 35 API tests, and seven Chromium scenarios passed. Tests verified the new model ID, an explicit override, and an HTTP 410 response that leaves no partial classroom. A production browser run completed both custom-course drafts using the new ID with a simulated NVIDIA API. Cloud network access to the live NVIDIA endpoint was unavailable.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

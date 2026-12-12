@@ -22,6 +22,7 @@ const hostedChatResponse = z.object({
 const ollamaResponse = chatMessage.extend({ done_reason: z.string().optional() });
 const errorResponse = z.object({ error: z.object({ code: z.number().int().min(400).max(599) }) });
 const museFreeModel = 'meta/muse-ember-1.1:free';
+const defaultNvidiaModel = 'nvidia/nemotron-3.5-super-vl-120b-a12b';
 
 class AIHttpError extends Error {
   constructor(readonly status: number) {
@@ -40,6 +41,9 @@ export function aiFailureMessage(provider: StudyAI['provider'], error: unknown) 
   const status = error instanceof AIHttpError || error instanceof OpenAI.APIError ? error.status : undefined;
   if (status === 401 || status === 403) return `${name} declined access. Check your API key, expiration, and permissions.`;
   if (status === 402 || status === 429) return `${name} returned a credit or rate limit. Check the account and key limits before retrying.`;
+  if (status === 410 && provider === 'nvidia') {
+    return 'NVIDIA retired this model endpoint. Set NVIDIA_MODEL to an active model ID from NVIDIA Build and restart LearnMate.';
+  }
   if (status === 404) return `The selected model is unavailable on ${name}. Check that the configured model is active.`;
   if (status === 408 || status === 504 || error instanceof OpenAI.APIConnectionTimeoutError ||
       (error instanceof Error && error.name === 'TimeoutError')) {
@@ -62,7 +66,7 @@ async function readHostedChat(response: Response) {
   return JSON.parse(fenced?.[1] ?? content) as unknown;
 }
 
-function nvidiaAI(apiKey: string): StudyAI {
+function nvidiaAI(apiKey: string, model: string): StudyAI {
   return {
     provider: 'nvidia',
     async generate({ instructions, input, format, maxTokens, timeoutMs = 60_000 }) {
@@ -72,7 +76,7 @@ function nvidiaAI(apiKey: string): StudyAI {
         redirect: 'error',
         signal: AbortSignal.timeout(timeoutMs),
         body: JSON.stringify({
-          model: 'nvidia/nemotron-3-super-120b-a12b',
+          model,
           max_tokens: maxTokens + 2048,
           messages: [
             { role: 'system', content: `${instructions}\nReturn only JSON following this schema:\n${JSON.stringify(format)}` },
@@ -113,7 +117,7 @@ function openRouterAI(apiKey: string): StudyAI {
 
 export function serverAI(env: NodeJS.ProcessEnv = process.env): StudyAI | undefined {
   const nvidiaKey = env.NVIDIA_API_KEY?.trim();
-  if (nvidiaKey) return nvidiaAI(nvidiaKey);
+  if (nvidiaKey) return nvidiaAI(nvidiaKey, env.NVIDIA_MODEL?.trim() || defaultNvidiaModel);
 
   const openRouterKey = env.OPENROUTER_API_KEY?.trim();
   if (openRouterKey) return openRouterAI(openRouterKey);

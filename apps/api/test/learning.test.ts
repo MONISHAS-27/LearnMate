@@ -433,7 +433,10 @@ describe('OpenRouter Muse Ember', () => {
   });
 });
 
-it('uses the configured NVIDIA account for both drafts and validates fenced JSON', async () => {
+it.each([
+  { setting: undefined, model: 'nvidia/nemotron-3.5-super-vl-120b-a12b' },
+  { setting: ' nvidia/nemotron-3.5-lightning-30b-a3b ', model: 'nvidia/nemotron-3.5-lightning-30b-a3b' },
+])('uses NVIDIA model $model for both drafts and validates fenced JSON', async ({ setting, model }) => {
   const fetchNvidia = vi.fn(async (_url: string, init: RequestInit) => {
     const payload = JSON.parse(String(init.body));
     const input = JSON.parse(payload.messages[1].content);
@@ -443,7 +446,7 @@ it('uses the configured NVIDIA account for both drafts and validates fenced JSON
   });
   vi.stubGlobal('fetch', fetchNvidia);
   try {
-    const ai = serverAI({ NVIDIA_API_KEY: ' test-nvidia-key ', OPENROUTER_API_KEY: 'unused-openrouter-key' });
+    const ai = serverAI({ NVIDIA_API_KEY: ' test-nvidia-key ', NVIDIA_MODEL: setting, OPENROUTER_API_KEY: 'unused-openrouter-key' });
     const server = await start(undefined, ':memory:', undefined, ai);
     const cookie = await signUp(server);
     const result = await server.post('/api/classrooms/custom').set('Cookie', cookie).send(customInput).expect(201);
@@ -453,9 +456,25 @@ it('uses the configured NVIDIA account for both drafts and validates fenced JSON
       expect(url).toBe('https://integrate.api.nvidia.com/v1/chat/completions');
       expect(init.headers).toEqual({ Authorization: 'Bearer test-nvidia-key', 'Content-Type': 'application/json' });
       const payload = JSON.parse(String(init.body));
-      expect(payload.model).toBe('nvidia/nemotron-3-super-120b-a12b');
+      expect(payload.model).toBe(model);
       expect(payload.messages[0].content).toContain('Return only JSON following this schema');
     }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('explains a retired NVIDIA endpoint and saves no partial classroom', async () => {
+  const fetchNvidia = vi.fn(async () => new Response(null, { status: 410 }));
+  vi.stubGlobal('fetch', fetchNvidia);
+  try {
+    const ai = serverAI({ NVIDIA_API_KEY: 'test-nvidia-key', NVIDIA_MODEL: 'nvidia/nemotron-3-super-120b-a12b' });
+    const server = await start(undefined, ':memory:', undefined, ai);
+    const cookie = await signUp(server);
+    const response = await server.post('/api/classrooms/custom').set('Cookie', cookie).send(customInput).expect(503);
+    expect(response.body.message).toContain('NVIDIA retired this model endpoint. Set NVIDIA_MODEL');
+    expect((await server.get('/api/classrooms').set('Cookie', cookie).expect(200)).body).toEqual([]);
+    expect(fetchNvidia).toHaveBeenCalledOnce();
   } finally {
     vi.unstubAllGlobals();
   }
