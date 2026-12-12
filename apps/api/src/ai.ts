@@ -11,13 +11,46 @@ interface StructuredRequest {
 }
 
 export interface StudyAI {
-  provider: 'openai' | 'ollama';
+  provider: 'openai' | 'ollama' | 'openrouter';
   generate(request: StructuredRequest): Promise<unknown>;
 }
 
-const ollamaResponse = z.object({ message: z.object({ content: z.string() }) });
+const chatMessage = z.object({ message: z.object({ content: z.string() }) });
+const openRouterResponse = z.object({ choices: z.array(chatMessage).min(1) });
+const museFreeModel = 'meta/muse-ember-1.1:free';
+
+function openRouterAI(apiKey: string): StudyAI {
+  return {
+    provider: 'openrouter',
+    async generate({ name, instructions, input, format, maxTokens, timeoutMs = 60_000 }) {
+      const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        redirect: 'error',
+        signal: AbortSignal.timeout(timeoutMs),
+        body: JSON.stringify({
+          model: museFreeModel,
+          // This model uses reasoning tokens before writing the JSON response.
+          max_completion_tokens: maxTokens + 2048,
+          messages: [
+            { role: 'system', content: instructions },
+            { role: 'user', content: JSON.stringify(input) },
+          ],
+          response_format: { type: 'json_schema', json_schema: { name, strict: true, schema: format } },
+          provider: { require_parameters: true, max_price: { prompt: '0', completion: '0', request: '0' } },
+        }),
+      });
+      if (!response.ok) throw new Error(`OpenRouter returned HTTP ${response.status}`);
+      const { choices } = openRouterResponse.parse(await response.json());
+      return JSON.parse(choices[0].message.content) as unknown;
+    },
+  };
+}
 
 export function serverAI(env: NodeJS.ProcessEnv = process.env): StudyAI | undefined {
+  const openRouterKey = env.OPENROUTER_API_KEY?.trim();
+  if (openRouterKey) return openRouterAI(openRouterKey);
+
   const model = env.OLLAMA_MODEL?.trim();
   if (model) {
     const baseUrl = env.OLLAMA_BASE_URL?.trim() || 'http://127.0.0.1:11434';
@@ -38,7 +71,7 @@ export function serverAI(env: NodeJS.ProcessEnv = process.env): StudyAI | undefi
           }),
         });
         if (!response.ok) throw new Error(`Ollama returned HTTP ${response.status}`);
-        const { message } = ollamaResponse.parse(await response.json());
+        const { message } = chatMessage.parse(await response.json());
         return JSON.parse(message.content) as unknown;
       },
     };

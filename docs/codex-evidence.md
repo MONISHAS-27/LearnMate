@@ -102,6 +102,12 @@ The user approved adding custom subjects so learners can search for a topic outs
 
 Type checks, the production build, 26 API tests, and seven Chromium scenarios passed. API tests covered account isolation, hidden quiz answers, restart persistence, failed generation, and concurrent duplicate requests. A separate production browser check at 320px created a photography course using a local Ollama API test server, reopened the saved plan, found the course through search, and passed its quiz. The Cloud network blocked access to the Ollama model registry, so the Qwen model itself was not exercised.
 
+## Hosted Muse Ember on December 12, 2026
+
+The user asked how to connect Meta Muse Ember 1.1. LearnMate accepts a server-side `OPENROUTER_API_KEY` and sends structured requests to `meta/muse-ember-1.1:free`. The requests cap prompt, completion, and request prices at zero, require JSON-schema support, and use the existing plan and course prompts. The OpenRouter key takes priority when multiple providers are configured. [Provider implementation](../apps/api/src/ai.ts)
+
+Type checks, the production build, 29 API tests, and seven Chromium scenarios passed. The API tests verified the free route for both generation flows, built-in plans for rate limits, and the absence of partial custom classrooms after provider failure. A production Chromium check used a local OpenRouter API test server to create a course, reopen its saved plan, and pass its quiz. The Cloud network blocked access to OpenRouter, so the live model was not exercised.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

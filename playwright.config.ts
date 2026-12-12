@@ -9,6 +9,9 @@ export default defineConfig({
   webServer: {
     command: 'npm start',
     url: 'http://127.0.0.1:4315/api/health',
-    env: { PORT: '4315', DATABASE_PATH: ':memory:', OLLAMA_MODEL: '', OPENAI_API_KEY: '', OPENAI_MODEL: '', SMTP_HOST: '', SMTP_FROM: '' },
+    env: {
+      PORT: '4315', DATABASE_PATH: ':memory:', OPENROUTER_API_KEY: '', OLLAMA_MODEL: '',
+      OPENAI_API_KEY: '', OPENAI_MODEL: '', SMTP_HOST: '', SMTP_FROM: '',
+    },
   },
 });

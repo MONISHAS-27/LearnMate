@@ -29,7 +29,7 @@ To develop with live reload, run `npm run dev` from the project root. This start
 
 Use **Search courses** and the category filters in the catalog. In a classroom, **Edit settings** changes the goal or daily study time while keeping completed lessons and quiz scores. Changes to those settings or lesson progress clear the saved plan so you can generate one for your next session.
 
-For topics outside the catalog, sign in and open **Courses → Add custom subject**. A search term fills the subject name automatically. Enter your learning goal and daily study time, then select **Generate classroom**. With Ollama or OpenAI configured on the server, LearnMate creates three introductory lessons, a practice quiz, and a first study plan. The classroom is saved to your account and is searchable in **Custom subjects**. When AI is unavailable, you can still open saved classrooms and generate built-in study plans for their lessons.
+For topics outside the catalog, sign in and open **Courses → Add custom subject**. A search term fills the subject name automatically. Enter your learning goal and daily study time, then select **Generate classroom**. With an AI provider configured on the server, LearnMate creates three introductory lessons, a practice quiz, and a first study plan. The classroom is saved to your account and is searchable in **Custom subjects**. When AI is unavailable, you can still open saved classrooms and generate built-in study plans for their lessons.
 
 Use **Archive classroom** to put a course aside. Its lessons remain readable, and its study history stays on your dashboard. To resume, open **Dashboard → Archived**, select the classroom, and click **Restore classroom**. After a quiz, the feedback links take you to the lessons for questions you missed.
 
@@ -64,10 +64,18 @@ Use the deployed HTTPS URL for `APP_BASE_URL` when other devices need to open th
 2. Open a classroom and use **Daily email reminder** to set a time in India time. The email includes the current saved study plan or a built-in plan for the next lesson.
 3. Leave the LearnMate backend running so it can send reminders. It checks every 30 seconds and keeps delivery records in SQLite to avoid resending a successful reminder on the same day. If LearnMate starts after the selected time, it can still send that day's reminder. Use **Turn off** to stop reminders for the classroom.
 
+## Use the hosted Muse Ember free model
+
+1. Create an API key in OpenRouter. [OpenRouter API keys](https://openrouter.ai/settings/keys)
+2. Add `OPENROUTER_API_KEY=your_openrouter_key` to your existing `.env` next to `package.json`. For deployment, set it as a secret on the backend host. Keep the key private.
+3. Restart LearnMate and select **Generate study plan** in a classroom or **Generate classroom** for a custom subject. Plans returned by the model are marked **AI-generated plan**.
+
+LearnMate uses `meta/muse-ember-1.1:free` with a zero-price routing limit. The key takes priority over Ollama and OpenAI settings. Students use a browser, and requests share the server's OpenRouter quota. The backend needs HTTPS access to `openrouter.ai`. [Muse Ember 1.1 free route](https://openrouter.ai/meta/muse-ember-1.1:free) · [OpenRouter rate limits](https://openrouter.ai/docs/api/reference/limits)
+
 ## Use a free local AI model
 
 1. Install [Ollama for Windows](https://ollama.com/download/windows), then run `ollama pull qwen2.5:1.5b` in a terminal. Keep Ollama running.
-2. Add the following to your existing LearnMate `.env` next to `package.json`. If you’re setting up a fresh copy, first copy `.env.example` to `.env`.
+2. Leave `OPENROUTER_API_KEY` empty and add the following to your existing LearnMate `.env` next to `package.json`. If you’re setting up a fresh copy, first copy `.env.example` to `.env`.
 
    ```dotenv
    OLLAMA_MODEL=qwen2.5:1.5b
@@ -80,7 +88,7 @@ For a hosted release, run Ollama on the LearnMate server or on a private service
 
 ## Configure OpenAI instead
 
-Leave `OLLAMA_MODEL` empty and set `OPENAI_API_KEY` and `OPENAI_MODEL` in the server configuration. Choose a Responses API model that supports structured outputs. The provider's billing is separate from a ChatGPT subscription. Restart LearnMate after changing the configuration.
+Leave `OPENROUTER_API_KEY` and `OLLAMA_MODEL` empty and set `OPENAI_API_KEY` and `OPENAI_MODEL` in the server configuration. Choose a Responses API model that supports structured outputs. The provider's billing is separate from a ChatGPT subscription. Restart LearnMate after changing the configuration.
 
 LearnMate validates lesson IDs and time allocations before saving any AI plan. With no AI provider configured, or if the model is unavailable, times out, or sends invalid output, the classroom shows a **Built-in plan**.
 

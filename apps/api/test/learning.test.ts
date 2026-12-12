@@ -335,6 +335,67 @@ const customOutline = {
   firstSession: ['Read the aperture explanation.', 'Compare photos at two apertures.', 'Recall which aperture lets in more light.'],
 };
 
+describe('OpenRouter Muse Ember', () => {
+  it.each([
+    { name: 'a valid response', reply: 'valid', status: 200, planSource: 'ai', classroomStatus: 201 },
+    { name: 'a rate-limited request', reply: 'limited', status: 429, planSource: 'built-in', classroomStatus: 503 },
+    { name: 'a missing model response', reply: 'empty', status: 200, planSource: 'built-in', classroomStatus: 503 },
+  ])('uses the free route and handles $name', async ({ reply, status, planSource, classroomStatus }) => {
+    const openRouter = vi.fn(async (_url: string, init: RequestInit) => {
+      const payload = JSON.parse(String(init.body));
+      const input = JSON.parse(payload.messages[1].content) as PlanInput;
+      const output = payload.response_format.json_schema.name === 'custom_course'
+        ? customOutline
+        : plannerSteps(input);
+      return Response.json(
+        { choices: reply === 'valid' ? [{ message: { content: JSON.stringify(output) } }] : [] },
+        { status },
+      );
+    });
+    vi.stubGlobal('fetch', openRouter);
+    try {
+      const ai = serverAI({
+        OPENROUTER_API_KEY: ' test-openrouter-key ',
+        OLLAMA_MODEL: 'test-unused-model',
+        OPENAI_API_KEY: 'test-unused-key',
+        OPENAI_MODEL: 'test-unused-model',
+      });
+      const server = await start(undefined, ':memory:', undefined, ai);
+      const { id, cookie } = await createPython(server);
+      const plan = await server.post(`/api/classrooms/${id}/study-plan`).set('Cookie', cookie).send({}).expect(200);
+      expect(plan.body.source).toBe(planSource);
+
+      const account = await signUp(server);
+      const outline = await server.post('/api/classrooms/custom').set('Cookie', account)
+        .send(customInput).expect(classroomStatus);
+      if (classroomStatus === 201) {
+        expect(outline.body).toMatchObject({ subject: { title: customInput.title }, plan: { source: 'ai' } });
+      } else {
+        expect((await server.get('/api/classrooms').set('Cookie', account).expect(200)).body).toEqual([]);
+      }
+
+      expect(openRouter).toHaveBeenCalledTimes(2);
+      const names: string[] = [];
+      for (const [url, init] of openRouter.mock.calls) {
+        expect(url).toBe('https://openrouter.ai/api/v1/chat/completions');
+        expect(init.headers).toEqual({ Authorization: 'Bearer test-openrouter-key', 'Content-Type': 'application/json' });
+        expect(init.redirect).toBe('error');
+        const payload = JSON.parse(String(init.body));
+        expect(payload).toMatchObject({
+          model: 'meta/muse-ember-1.1:free',
+          provider: { require_parameters: true, max_price: { prompt: '0', completion: '0', request: '0' } },
+          response_format: { type: 'json_schema', json_schema: { strict: true } },
+        });
+        expect(payload.models).toBeUndefined();
+        names.push(payload.response_format.json_schema.name);
+      }
+      expect(names).toEqual(['study_plan', 'custom_course']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe('custom subjects', () => {
   it('creates a private classroom with a saved plan, avoids duplicates, and keeps progress across a restart', async () => {
     temp = mkdtempSync(join(tmpdir(), 'learnmate-custom-'));
