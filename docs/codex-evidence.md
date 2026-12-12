@@ -114,6 +114,12 @@ The user asked for a full custom course, ordered lesson unlocking, visible lesso
 
 The production build, type checks, 30 API tests, and seven Chromium scenarios passed. A separate production Chromium run with a simulated Piano course checked the 12-session flowchart, click navigation, responsive layout at 320px and 1440px, and direct-link locking before and after completion. The AI generation tests used simulated responses.
 
+## Course generation recovery and NVIDIA on December 12, 2026
+
+After seeing an error generating a baking course, the user asked if LearnMate could use NVIDIA's free AI. Custom-course generation now validates two smaller requests for foundations and applied lessons, retries an incomplete draft once within the course deadline, and saves a classroom only after both drafts are valid. User-facing errors distinguish limits, access problems, timeouts, and invalid output. A server-side NVIDIA Developer API key selects hosted Nemotron 3 Super. [Course prompts](../apps/api/src/custom-course.ts) · [Provider code](../apps/api/src/ai.ts)
+
+Type checks, the production build, 33 API tests, and seven Chromium scenarios passed. A separate production browser check used simulated NVIDIA responses to recover from a truncated draft, open the full 12-session flowchart, and verify that a later quota error left the form intact and saved no partial classroom. The Cloud network blocked access to the live NVIDIA endpoint.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

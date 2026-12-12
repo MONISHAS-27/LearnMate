@@ -4,7 +4,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { StudyAI } from './ai';
 import { activityDays, indiaDay } from './database';
 import { subjects, subjectSummary, type CustomSubject, type Subject } from './curriculum';
-import { generateCustomCourse, type CustomCourseInput } from './custom-course';
+import { CourseGenerationError, generateCustomCourse, type CustomCourseInput } from './custom-course';
 import { makePlan, type PlanInput, type Planner, type StudyPlan } from './planner';
 
 export interface ClassroomRow {
@@ -108,8 +108,9 @@ export class Learning {
     this.reserveGeneration(sessionId);
     try {
       return await generateCustomCourse(this.ai, id, input, existing);
-    } catch {
-      throw new ServiceUnavailableException('The AI could not generate this course. Check that the AI service is running and try again shortly.');
+    } catch (error) {
+      if (error instanceof CourseGenerationError) throw new ServiceUnavailableException(error.message);
+      throw error;
     }
   }
 

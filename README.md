@@ -68,18 +68,26 @@ Use the deployed HTTPS URL for `APP_BASE_URL` when other devices need to open th
 2. Open a classroom and use **Daily email reminder** to set a time in India time. The email includes the current saved study plan or a built-in plan for the next lesson.
 3. Leave the LearnMate backend running so it can send reminders. It checks every 30 seconds and keeps delivery records in SQLite to avoid resending a successful reminder on the same day. If LearnMate starts after the selected time, it can still send that day's reminder. Use **Turn off** to stop reminders for the classroom.
 
+## Use NVIDIA's hosted developer API
+
+1. Sign in to NVIDIA Build and get an API key for Nemotron 3 Super. [NVIDIA model and API key](https://build.nvidia.com/nvidia/nemotron-3-super-120b-a12b)
+2. Add `NVIDIA_API_KEY=your_nvidia_key` to your existing `.env` next to `package.json`, or set it as a secret on your deployment. Restart LearnMate.
+3. Generate a study plan or a custom classroom. LearnMate uses the hosted `nvidia/nemotron-3-super-120b-a12b` model and validates its lesson and study-plan responses before saving.
+
+NVIDIA developer access is subject to your account's available quota and terms. The backend needs HTTPS access to `integrate.api.nvidia.com`. A configured NVIDIA key takes priority over OpenRouter, Ollama, and OpenAI. [NVIDIA API catalog](https://build.nvidia.com/)
+
 ## Use the hosted Muse Ember free model
 
 1. Create an API key in OpenRouter. [OpenRouter API keys](https://openrouter.ai/settings/keys)
 2. Add `OPENROUTER_API_KEY=your_openrouter_key` to your existing `.env` next to `package.json`. For deployment, set it as a secret on the backend host. Keep the key private.
 3. Restart LearnMate and select **Generate study plan** in a classroom or **Generate classroom** for a custom subject. Plans returned by the model are marked **AI-generated plan**.
 
-LearnMate uses `meta/muse-ember-1.1:free` with a zero-price routing limit. The key takes priority over Ollama and OpenAI settings. Students use a browser, and requests share the server's OpenRouter quota. The backend needs HTTPS access to `openrouter.ai`. [Muse Ember 1.1 free route](https://openrouter.ai/meta/muse-ember-1.1:free) · [OpenRouter rate limits](https://openrouter.ai/docs/api/reference/limits)
+Leave `NVIDIA_API_KEY` empty to select OpenRouter. LearnMate uses `meta/muse-ember-1.1:free` with a zero-price routing limit. The OpenRouter key takes priority over Ollama and OpenAI settings. Students use a browser, and requests share the server's OpenRouter quota. The backend needs HTTPS access to `openrouter.ai`. [Muse Ember 1.1 free route](https://openrouter.ai/meta/muse-ember-1.1:free) · [OpenRouter rate limits](https://openrouter.ai/docs/api/reference/limits)
 
 ## Use a free local AI model
 
 1. Install [Ollama for Windows](https://ollama.com/download/windows), then run `ollama pull qwen2.5:1.5b` in a terminal. Keep Ollama running.
-2. Leave `OPENROUTER_API_KEY` empty and add the following to your existing LearnMate `.env` next to `package.json`. If you’re setting up a fresh copy, first copy `.env.example` to `.env`.
+2. Leave `NVIDIA_API_KEY` and `OPENROUTER_API_KEY` empty and add the following to your existing LearnMate `.env` next to `package.json`. If you’re setting up a fresh copy, first copy `.env.example` to `.env`.
 
    ```dotenv
    OLLAMA_MODEL=qwen2.5:1.5b
@@ -92,7 +100,7 @@ For a hosted release, run Ollama on the LearnMate server or on a private service
 
 ## Configure OpenAI instead
 
-Leave `OPENROUTER_API_KEY` and `OLLAMA_MODEL` empty and set `OPENAI_API_KEY` and `OPENAI_MODEL` in the server configuration. Choose a Responses API model that supports structured outputs. The provider's billing is separate from a ChatGPT subscription. Restart LearnMate after changing the configuration.
+Leave `NVIDIA_API_KEY`, `OPENROUTER_API_KEY`, and `OLLAMA_MODEL` empty and set `OPENAI_API_KEY` and `OPENAI_MODEL` in the server configuration. Choose a Responses API model that supports structured outputs. The provider's billing is separate from a ChatGPT subscription. Restart LearnMate after changing the configuration.
 
 LearnMate validates lesson IDs and time allocations before saving any AI plan. With no AI provider configured, or if the model is unavailable, times out, or sends invalid output, the classroom shows a **Built-in plan**.
 

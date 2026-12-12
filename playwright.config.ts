@@ -10,7 +10,7 @@ export default defineConfig({
     command: 'npm start',
     url: 'http://127.0.0.1:4315/api/health',
     env: {
-      PORT: '4315', DATABASE_PATH: ':memory:', OPENROUTER_API_KEY: '', OLLAMA_MODEL: '',
+      PORT: '4315', DATABASE_PATH: ':memory:', NVIDIA_API_KEY: '', OPENROUTER_API_KEY: '', OLLAMA_MODEL: '',
       OPENAI_API_KEY: '', OPENAI_MODEL: '', SMTP_HOST: '', SMTP_FROM: '',
     },
   },

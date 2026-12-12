@@ -182,7 +182,7 @@ function ClassroomForm({ subject, settings, initialTitle, save, cancel }: {
       {[15, 30, 45].map((value) => <option key={value} value={value}>{value} minutes</option>)}
     </select>
     {error && <p className="error" role="alert">{error}</p>}
-    {!subject && busy && <p role="status">AI is writing 12 lessons and your study plan. This may take up to three minutes.</p>}
+    {!subject && busy && <p role="status">AI is writing the foundations, applied lessons, and final quiz. This may take up to three minutes.</p>}
     <div className="actions"><button type="button" className="button secondary" onClick={cancel} disabled={busy}>Cancel</button>
       <button className="button primary" disabled={busy}>{busy ? (subject ? 'Saving…' : 'Creating…') : settings ? 'Save settings' : subject ? 'Create classroom' : 'Generate classroom'}</button></div>
   </form>;

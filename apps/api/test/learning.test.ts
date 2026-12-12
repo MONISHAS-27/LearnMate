@@ -359,21 +359,30 @@ const customOutline = {
   description: legacyOutline.description, modules, firstSession: legacyOutline.firstSession,
   quiz: legacyOutline.lessons.map(({ question }, index) => ({ ...question, lessonNumber: [1, 2, 3][index] })),
 };
+const foundationDraft = {
+  description: customOutline.description, firstSession: customOutline.firstSession, modules: modules.slice(0, 2),
+};
+const applicationDraft = { modules: modules.slice(2), quiz: customOutline.quiz };
+const courseDraft = ({ name }: Parameters<StudyAI['generate']>[0]) =>
+  name === 'course_foundations' ? foundationDraft : applicationDraft;
 
 describe('OpenRouter Muse Ember', () => {
   it.each([
     { name: 'a valid response', reply: 'valid', status: 200, planSource: 'ai', classroomStatus: 201 },
     { name: 'a rate-limited request', reply: 'limited', status: 429, planSource: 'built-in', classroomStatus: 503 },
     { name: 'a missing model response', reply: 'empty', status: 200, planSource: 'built-in', classroomStatus: 503 },
+    { name: 'a rate limit after the first draft', reply: 'late-limit', status: 200, planSource: 'ai', classroomStatus: 503 },
   ])('uses the free route and handles $name', async ({ reply, status, planSource, classroomStatus }) => {
     const openRouter = vi.fn(async (_url: string, init: RequestInit) => {
       const payload = JSON.parse(String(init.body));
       const input = JSON.parse(payload.messages[1].content) as PlanInput;
-      const output = payload.response_format.json_schema.name === 'custom_course'
-        ? customOutline
-        : plannerSteps(input);
+      const name = payload.response_format.json_schema.name;
+      const output = name === 'study_plan' ? plannerSteps(input) : name === 'course_foundations' ? foundationDraft : applicationDraft;
+      if (reply === 'late-limit' && name === 'course_application') {
+        return Response.json({ error: { code: 429, message: 'Provider details that should stay private.' } });
+      }
       return Response.json(
-        { choices: reply === 'valid' ? [{ message: { content: JSON.stringify(output) } }] : [] },
+        { choices: reply === 'valid' || reply === 'late-limit' ? [{ message: { content: JSON.stringify(output) } }] : [] },
         { status },
       );
     });
@@ -397,9 +406,11 @@ describe('OpenRouter Muse Ember', () => {
         expect(outline.body).toMatchObject({ subject: { title: customInput.title }, plan: { source: 'ai' } });
       } else {
         expect((await server.get('/api/classrooms').set('Cookie', account).expect(200)).body).toEqual([]);
+        expect(outline.body.message).toContain(reply === 'late-limit' ? 'applied lessons and final quiz' : 'foundations and core techniques');
+        expect(outline.body.message).toContain(reply === 'empty' ? 'incomplete or invalid' : 'credit or rate limit');
+        expect(outline.body.message).not.toContain('Provider details');
       }
 
-      expect(openRouter).toHaveBeenCalledTimes(2);
       const names: string[] = [];
       for (const [url, init] of openRouter.mock.calls) {
         expect(url).toBe('https://openrouter.ai/api/v1/chat/completions');
@@ -414,18 +425,48 @@ describe('OpenRouter Muse Ember', () => {
         expect(payload.models).toBeUndefined();
         names.push(payload.response_format.json_schema.name);
       }
-      expect(names).toEqual(['study_plan', 'custom_course']);
+      const followUp = reply === 'limited' ? [] : [reply === 'empty' ? 'course_foundations' : 'course_application'];
+      expect(names).toEqual(['study_plan', 'course_foundations', ...followUp]);
     } finally {
       vi.unstubAllGlobals();
     }
   });
 });
 
+it('uses the configured NVIDIA account for both drafts and validates fenced JSON', async () => {
+  const fetchNvidia = vi.fn(async (_url: string, init: RequestInit) => {
+    const payload = JSON.parse(String(init.body));
+    const input = JSON.parse(payload.messages[1].content);
+    const draft = input.previousLessons.length ? applicationDraft : foundationDraft;
+    const content = '```json\n' + JSON.stringify(draft) + '\n```';
+    return Response.json({ choices: [{ message: { content } }] });
+  });
+  vi.stubGlobal('fetch', fetchNvidia);
+  try {
+    const ai = serverAI({ NVIDIA_API_KEY: ' test-nvidia-key ', OPENROUTER_API_KEY: 'unused-openrouter-key' });
+    const server = await start(undefined, ':memory:', undefined, ai);
+    const cookie = await signUp(server);
+    const result = await server.post('/api/classrooms/custom').set('Cookie', cookie).send(customInput).expect(201);
+    expect(result.body).toMatchObject({ totalLessons: 12, plan: { source: 'ai' } });
+    expect(fetchNvidia).toHaveBeenCalledTimes(2);
+    for (const [url, init] of fetchNvidia.mock.calls) {
+      expect(url).toBe('https://integrate.api.nvidia.com/v1/chat/completions');
+      expect(init.headers).toEqual({ Authorization: 'Bearer test-nvidia-key', 'Content-Type': 'application/json' });
+      const payload = JSON.parse(String(init.body));
+      expect(payload.model).toBe('nvidia/nemotron-3-super-120b-a12b');
+      expect(payload.messages[0].content).toContain('Return only JSON following this schema');
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 describe('custom subjects', () => {
   it('expands a legacy course in place and preserves its original lessons and history', async () => {
     temp = mkdtempSync(join(tmpdir(), 'learnmate-expand-'));
     const path = join(temp, 'learnmate.sqlite');
-    const generate = vi.fn(async () => ({ ...customOutline, modules: customOutline.modules.slice(1) }));
+    const generate = vi.fn(async (request: Parameters<StudyAI['generate']>[0]) =>
+      request.name === 'course_foundations' ? { ...foundationDraft, modules: [modules[1]] } : applicationDraft);
     const server = await start(undefined, path, undefined, { provider: 'openrouter', generate });
     const cookie = await signUp(server);
     const other = await signUp(server, undefined, 'other@example.test');
@@ -460,13 +501,13 @@ describe('custom subjects', () => {
     await quiz().expect(200);
     expect((await server.get(url).set('Cookie', cookie).expect(200)).body.isComplete).toBe(true);
     await server.post(url + '/expand').set('Cookie', cookie).send({}).expect(200);
-    expect(generate).toHaveBeenCalledOnce();
+    expect(generate).toHaveBeenCalledTimes(2);
   });
 
   it('creates a private classroom with a saved plan, avoids duplicates, and keeps progress across a restart', async () => {
     temp = mkdtempSync(join(tmpdir(), 'learnmate-custom-'));
     const path = join(temp, 'learnmate.sqlite');
-    const generate = vi.fn(async (_input: Parameters<StudyAI['generate']>[0]) => customOutline);
+    const generate = vi.fn(async (input: Parameters<StudyAI['generate']>[0]) => courseDraft(input));
     const server = await start(undefined, path, undefined, { provider: 'ollama', generate });
     const cookie = await signUp(server);
     const other = await signUp(server, undefined, 'other@example.test');
@@ -482,11 +523,18 @@ describe('custom subjects', () => {
     expect(course.lessons.at(-1)).toEqual({ id: 'lesson-12', title: 'Presenting the portfolio', locked: true });
     await server.put(url + '/lessons/lesson-12/completion').set('Cookie', cookie).send({}).expect(409);
     expect(course.plan.steps).toEqual(customOutline.firstSession.map((task) => ({ task, lessonId: 'lesson-1', minutes: 5 })));
-    expect(generate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: 'custom_course', input: customInput }));
+    expect(generate).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      name: 'course_foundations', input: { ...customInput, previousLessons: [] }, maxTokens: 2400,
+    }));
+    expect(generate).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      name: 'course_application', input: expect.objectContaining({ previousLessons: expect.arrayContaining([
+        expect.objectContaining({ title: 'Aperture and exposure' }),
+      ]) }), maxTokens: 2900,
+    }));
     const { body: duplicate } = await server.post('/api/classrooms/custom').set('Cookie', cookie)
       .send({ ...customInput, title: 'DIGITAL   Photography', goal: 'Change this goal' }).expect(201);
     expect(duplicate).toEqual(course);
-    expect(generate).toHaveBeenCalledOnce();
+    expect(generate).toHaveBeenCalledTimes(2);
     await server.get(url).set('Cookie', other).expect(404);
     await server.post('/api/classrooms').set('Cookie', other).send({ ...customInput, subjectId: course.subject.id }).expect(404);
     expect((await server.get('/api/subjects').expect(200)).body).toHaveLength(10);
@@ -514,9 +562,9 @@ describe('custom subjects', () => {
 
   it('leaves no partial classroom after invalid generation and accepts a retry', async () => {
     let now = Date.parse('2026-12-12T10:00:00Z');
-    const generate = vi.fn()
-      .mockResolvedValueOnce({ ...customOutline, firstSession: [] })
-      .mockResolvedValueOnce(customOutline);
+    const generate = vi.fn(async (request: Parameters<StudyAI['generate']>[0]) => courseDraft(request))
+      .mockResolvedValueOnce({ ...foundationDraft, firstSession: [] })
+      .mockResolvedValueOnce({ ...foundationDraft, firstSession: [] });
     const server = await start(undefined, ':memory:', () => new Date(now), { provider: 'ollama', generate });
     const cookie = await signUp(server);
     const create = () => server.post('/api/classrooms/custom').set('Cookie', cookie).send(customInput);
@@ -527,21 +575,33 @@ describe('custom subjects', () => {
     await create().expect(201);
   });
 
+  it('retries an incomplete second draft without generating the first draft again', async () => {
+    const generate = vi.fn(async (request: Parameters<StudyAI['generate']>[0]) => courseDraft(request))
+      .mockResolvedValueOnce(foundationDraft)
+      .mockResolvedValueOnce({ ...applicationDraft, modules: [] });
+    const server = await start(undefined, ':memory:', undefined, { provider: 'ollama', generate });
+    const cookie = await signUp(server);
+    const created = await server.post('/api/classrooms/custom').set('Cookie', cookie).send(customInput).expect(201);
+    expect(created.body.totalLessons).toBe(12);
+    expect(generate.mock.calls.map(([request]) => request.name))
+      .toEqual(['course_foundations', 'course_application', 'course_application']);
+  });
+
   it('reuses the saved classroom when two requests for the same topic finish out of order', async () => {
     let now = Date.parse('2026-12-12T10:00:00Z');
     const started = Promise.withResolvers<void>();
-    const firstOutline = Promise.withResolvers<typeof customOutline>();
-    const generate = vi.fn().mockImplementationOnce(() => {
+    const firstOutline = Promise.withResolvers<typeof foundationDraft>();
+    const generate = vi.fn(async (request: Parameters<StudyAI['generate']>[0]) => courseDraft(request)).mockImplementationOnce(() => {
       started.resolve();
       return firstOutline.promise;
-    }).mockResolvedValueOnce(customOutline);
+    });
     const server = await start(undefined, ':memory:', () => new Date(now), { provider: 'ollama', generate });
     const cookie = await signUp(server);
     const create = () => server.post('/api/classrooms/custom').set('Cookie', cookie).send(customInput).expect(201);
     const first = create().then((response) => response);
     await started.promise;
     now += 30_000;
-    const second = await Promise.resolve(create()).finally(() => firstOutline.resolve(customOutline));
+    const second = await Promise.resolve(create()).finally(() => firstOutline.resolve(foundationDraft));
     expect((await first).body.id).toBe(second.body.id);
     expect((await server.get('/api/classrooms').set('Cookie', cookie).expect(200)).body).toHaveLength(1);
   });

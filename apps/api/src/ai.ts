@@ -1,7 +1,7 @@
 import OpenAI from 'openai';
 import { z } from 'zod';
 
-interface StructuredRequest {
+export interface StructuredRequest {
   name: string;
   instructions: string;
   input: object;
@@ -11,13 +11,79 @@ interface StructuredRequest {
 }
 
 export interface StudyAI {
-  provider: 'openai' | 'ollama' | 'openrouter';
+  provider: 'openai' | 'ollama' | 'openrouter' | 'nvidia';
   generate(request: StructuredRequest): Promise<unknown>;
 }
 
 const chatMessage = z.object({ message: z.object({ content: z.string() }) });
-const openRouterResponse = z.object({ choices: z.array(chatMessage).min(1) });
+const hostedChatResponse = z.object({
+  choices: z.array(chatMessage.extend({ finish_reason: z.string().nullish() })).min(1),
+});
+const ollamaResponse = chatMessage.extend({ done_reason: z.string().optional() });
+const errorResponse = z.object({ error: z.object({ code: z.number().int().min(400).max(599) }) });
 const museFreeModel = 'meta/muse-ember-1.1:free';
+
+class AIHttpError extends Error {
+  constructor(readonly status: number) {
+    super(`The AI service returned HTTP ${status}.`);
+  }
+}
+
+class IncompleteAIResponse extends Error {}
+
+export function invalidAIOutput(error: unknown) {
+  return error instanceof IncompleteAIResponse || error instanceof z.ZodError || error instanceof SyntaxError;
+}
+
+export function aiFailureMessage(provider: StudyAI['provider'], error: unknown) {
+  const name = { openrouter: 'OpenRouter', ollama: 'Ollama', openai: 'OpenAI', nvidia: 'NVIDIA' }[provider];
+  const status = error instanceof AIHttpError || error instanceof OpenAI.APIError ? error.status : undefined;
+  if (status === 401 || status === 403) return `${name} declined access. Check your API key, expiration, and permissions.`;
+  if (status === 402 || status === 429) return `${name} returned a credit or rate limit. Check the account and key limits before retrying.`;
+  if (status === 404) return `The selected model is unavailable on ${name}. Check that the configured model is active.`;
+  if (status === 408 || status === 504 || error instanceof OpenAI.APIConnectionTimeoutError ||
+      (error instanceof Error && error.name === 'TimeoutError')) {
+    return `${name} took too long to respond. Try again shortly.`;
+  }
+  if (invalidAIOutput(error)) return `${name} returned incomplete or invalid lesson data. Try again shortly.`;
+  if (status) return `${name} returned HTTP ${status}. Check the model or provider status before retrying.`;
+  return `LearnMate could not reach ${name}. Check the connection to the AI service and try again.`;
+}
+
+async function readHostedChat(response: Response) {
+  if (!response.ok) throw new AIHttpError(response.status);
+  const body: unknown = await response.json();
+  const upstreamError = errorResponse.safeParse(body);
+  if (upstreamError.success) throw new AIHttpError(upstreamError.data.error.code);
+  const { choices } = hostedChatResponse.parse(body);
+  if (choices[0].finish_reason === 'length') throw new IncompleteAIResponse();
+  const content = choices[0].message.content.trim();
+  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(content);
+  return JSON.parse(fenced?.[1] ?? content) as unknown;
+}
+
+function nvidiaAI(apiKey: string): StudyAI {
+  return {
+    provider: 'nvidia',
+    async generate({ instructions, input, format, maxTokens, timeoutMs = 60_000 }) {
+      const response = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        redirect: 'error',
+        signal: AbortSignal.timeout(timeoutMs),
+        body: JSON.stringify({
+          model: 'nvidia/nemotron-3-super-120b-a12b',
+          max_tokens: maxTokens + 2048,
+          messages: [
+            { role: 'system', content: `${instructions}\nReturn only JSON following this schema:\n${JSON.stringify(format)}` },
+            { role: 'user', content: JSON.stringify(input) },
+          ],
+        }),
+      });
+      return readHostedChat(response);
+    },
+  };
+}
 
 function openRouterAI(apiKey: string): StudyAI {
   return {
@@ -40,14 +106,15 @@ function openRouterAI(apiKey: string): StudyAI {
           provider: { require_parameters: true, max_price: { prompt: '0', completion: '0', request: '0' } },
         }),
       });
-      if (!response.ok) throw new Error(`OpenRouter returned HTTP ${response.status}`);
-      const { choices } = openRouterResponse.parse(await response.json());
-      return JSON.parse(choices[0].message.content) as unknown;
+      return readHostedChat(response);
     },
   };
 }
 
 export function serverAI(env: NodeJS.ProcessEnv = process.env): StudyAI | undefined {
+  const nvidiaKey = env.NVIDIA_API_KEY?.trim();
+  if (nvidiaKey) return nvidiaAI(nvidiaKey);
+
   const openRouterKey = env.OPENROUTER_API_KEY?.trim();
   if (openRouterKey) return openRouterAI(openRouterKey);
 
@@ -63,15 +130,16 @@ export function serverAI(env: NodeJS.ProcessEnv = process.env): StudyAI | undefi
           signal: AbortSignal.timeout(timeoutMs),
           body: JSON.stringify({
             model, stream: false, format,
-            options: { temperature: 0, num_predict: maxTokens, ...(maxTokens > 4000 && { num_ctx: 8192 }) },
+            options: { temperature: 0, num_predict: maxTokens, ...(maxTokens > 2000 && { num_ctx: 8192 }) },
             messages: [
               { role: 'system', content: instructions },
               { role: 'user', content: JSON.stringify(input) },
             ],
           }),
         });
-        if (!response.ok) throw new Error(`Ollama returned HTTP ${response.status}`);
-        const { message } = chatMessage.parse(await response.json());
+        if (!response.ok) throw new AIHttpError(response.status);
+        const { message, done_reason } = ollamaResponse.parse(await response.json());
+        if (done_reason === 'length') throw new IncompleteAIResponse();
         return JSON.parse(message.content) as unknown;
       },
     };
@@ -88,6 +156,7 @@ export function serverAI(env: NodeJS.ProcessEnv = process.env): StudyAI | undefi
         instructions, input: JSON.stringify(input),
         text: { format: { type: 'json_schema', name, strict: true, schema: format } },
       }, { timeout: timeoutMs });
+      if (response.status === 'incomplete') throw new IncompleteAIResponse();
       return JSON.parse(response.output_text) as unknown;
     },
   };
