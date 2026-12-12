@@ -5,6 +5,23 @@ async function createLearner(page: Page, email: string) {
   expect(response.status()).toBe(201);
 }
 
+test('prefills a custom subject from search and preserves the form when AI is unavailable', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 812 });
+  await createLearner(page, 'custom-course@example.test');
+  await page.goto('/courses');
+  await page.getByRole('searchbox', { name: 'Search courses' }).fill('Digital photography');
+  await expect(page.getByRole('heading', { name: 'No matching courses' })).toBeVisible();
+  await page.getByRole('button', { name: 'Add custom subject' }).click();
+  const form = page.getByRole('form', { name: 'Add custom subject' });
+  await expect(form.getByLabel('Subject name')).toHaveValue('Digital photography');
+  await form.getByLabel('What do you want to learn?').fill('Learn to photograph moving subjects');
+  await form.getByLabel('Daily study time').selectOption('15');
+  await form.getByRole('button', { name: 'Generate classroom' }).click();
+  await expect(form.getByRole('alert')).toContainText('An AI provider must be configured');
+  await expect(form.getByLabel('Daily study time')).toHaveValue('15');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
 test('studies Python and sees persisted activity on the dashboard', async ({ page }) => {
   await createLearner(page, 'python@example.com');
   await page.goto('/');
@@ -64,7 +81,7 @@ test('studies Python and sees persisted activity on the dashboard', async ({ pag
   await page.getByRole('link', { name: 'Python progress charts' }).click();
   await expect(page).toHaveURL(/#subject-/);
   await page.setViewportSize({ width: 390, height: 844 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
 test('finds a course and updates, archives, and restores a classroom on mobile', async ({ page }) => {

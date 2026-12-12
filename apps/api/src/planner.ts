@@ -1,5 +1,5 @@
-import OpenAI from 'openai';
 import { z } from 'zod';
+import type { StudyAI } from './ai';
 
 const stepSchema = z.object({
   lessonId: z.string(),
@@ -16,7 +16,6 @@ const planFormat = {
   type: 'object', additionalProperties: false, required: ['steps'],
   properties: { steps: { type: 'array', items: planStepFormat } },
 };
-const ollamaResponse = z.object({ message: z.object({ content: z.string() }) });
 
 export interface PlanInput {
   subject: string;
@@ -34,60 +33,34 @@ export interface StudyPlan {
 
 export type Planner = (input: PlanInput) => Promise<unknown>;
 
-export function createOpenAIPlanner(key?: string, model?: string): Planner | undefined {
-  if (!key || !model) return;
-  const client = new OpenAI({ apiKey: key, timeout: 12_000, maxRetries: 0 });
+export function createPlanner(ai?: StudyAI): Planner | undefined {
+  if (!ai) return;
   return async (input) => {
-    const response = await client.responses.create({
-      model, store: false, max_output_tokens: 800,
-      instructions,
-      input: JSON.stringify(input),
-      text: {
-        format: {
-          type: 'json_schema', name: 'study_plan', strict: true,
-          schema: planFormat,
-        },
-      },
-    });
-    return JSON.parse(response.output_text) as unknown;
-  };
-}
-
-export function createOllamaPlanner(model: string, baseUrl: string): Planner {
-  return async (input) => {
+    if (ai.provider === 'openai') {
+      return ai.generate({ name: 'study_plan', instructions, input, format: planFormat, maxTokens: 800 });
+    }
     const minutesPerStep = input.dailyMinutes / 3;
-    const response = await fetch(new URL('/api/chat', baseUrl), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: AbortSignal.timeout(60_000),
-      body: JSON.stringify({
-        model, stream: false,
-        options: { temperature: 0, num_predict: 450 },
-        messages: [
-          { role: 'system', content: instructions + ' Return JSON with exactly three steps. Use the specified minutes for each step.' },
-          { role: 'user', content: JSON.stringify({ ...input, minutesPerStep }) },
-        ],
-        format: {
-          ...planFormat,
-          properties: {
-            steps: {
-              type: 'array', minItems: 3, maxItems: 3,
-              items: {
-                ...planStepFormat,
-                properties: {
-                  ...planStepFormat.properties,
-                  lessonId: { type: 'string', enum: input.lessons.map(({ id }) => id) },
-                  minutes: { type: 'integer', enum: [minutesPerStep] },
-                },
+    return ai.generate({
+      name: 'study_plan', maxTokens: 450,
+      instructions: instructions + ' Return JSON with exactly three steps. Use the specified minutes for each step.',
+      input: { ...input, minutesPerStep },
+      format: {
+        ...planFormat,
+        properties: {
+          steps: {
+            type: 'array', minItems: 3, maxItems: 3,
+            items: {
+              ...planStepFormat,
+              properties: {
+                ...planStepFormat.properties,
+                lessonId: { type: 'string', enum: input.lessons.map(({ id }) => id) },
+                minutes: { type: 'integer', enum: [minutesPerStep] },
               },
             },
           },
         },
-      }),
+      },
     });
-    if (!response.ok) throw new Error(`Ollama returned HTTP ${response.status}`);
-    const { message } = ollamaResponse.parse(await response.json());
-    return JSON.parse(message.content) as unknown;
   };
 }
 

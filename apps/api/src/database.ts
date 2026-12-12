@@ -55,6 +55,13 @@ export function openDatabase(path: string) {
       created_at TEXT NOT NULL,
       UNIQUE (session_id, subject_id)
     );
+    CREATE TABLE IF NOT EXISTS custom_subjects (
+      classroom_id TEXT PRIMARY KEY REFERENCES classrooms(id),
+      session_id TEXT NOT NULL REFERENCES sessions(id),
+      topic_key TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      UNIQUE (session_id, topic_key)
+    );
     CREATE TABLE IF NOT EXISTS archived_classrooms (
       classroom_id TEXT PRIMARY KEY REFERENCES classrooms(id)
     );

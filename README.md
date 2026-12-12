@@ -29,6 +29,8 @@ To develop with live reload, run `npm run dev` from the project root. This start
 
 Use **Search courses** and the category filters in the catalog. In a classroom, **Edit settings** changes the goal or daily study time while keeping completed lessons and quiz scores. Changes to those settings or lesson progress clear the saved plan so you can generate one for your next session.
 
+For topics outside the catalog, sign in and open **Courses → Add custom subject**. A search term fills the subject name automatically. Enter your learning goal and daily study time, then select **Generate classroom**. With Ollama or OpenAI configured on the server, LearnMate creates three introductory lessons, a practice quiz, and a first study plan. The classroom is saved to your account and is searchable in **Custom subjects**. When AI is unavailable, you can still open saved classrooms and generate built-in study plans for their lessons.
+
 Use **Archive classroom** to put a course aside. Its lessons remain readable, and its study history stays on your dashboard. To resume, open **Dashboard → Archived**, select the classroom, and click **Restore classroom**. After a quiz, the feedback links take you to the lessons for questions you missed.
 
 ## Read your dashboard

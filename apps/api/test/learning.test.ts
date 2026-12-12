@@ -5,16 +5,17 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createApp, serverPlanner } from '../src/app';
+import { createApp } from '../src/app';
+import { serverAI, type StudyAI } from '../src/ai';
 import { subjects } from '../src/curriculum';
 import { activityDays } from '../src/database';
-import { type PlanInput, type Planner } from '../src/planner';
+import { createPlanner, type PlanInput, type Planner } from '../src/planner';
 
 let app: INestApplication | undefined;
 let temp: string | undefined;
 
-async function start(planner?: Planner, databasePath = ':memory:', clock?: () => Date) {
-  app = await createApp({ quiet: true, databasePath, planner, clock });
+async function start(planner?: Planner, databasePath = ':memory:', clock?: () => Date, studyAI?: StudyAI) {
+  app = await createApp({ quiet: true, databasePath, planner, clock, studyAI });
   return request(app.getHttpServer());
 }
 
@@ -31,10 +32,10 @@ async function createPython(server: Awaited<ReturnType<typeof start>>) {
   return { id: response.body.id as string, cookie: String(response.headers['set-cookie'][0]).split(';')[0] };
 }
 
-async function signUp(server: Awaited<ReturnType<typeof start>>, guestCookie?: string) {
+async function signUp(server: Awaited<ReturnType<typeof start>>, guestCookie?: string, email = 'learner@example.test') {
   const signup = server.post('/api/auth/signup');
   if (guestCookie) signup.set('Cookie', guestCookie);
-  const response = await signup.send({ email: 'learner@example.test', password: 'learnmate-test-password' }).expect(201);
+  const response = await signup.send({ email, password: 'learnmate-test-password' }).expect(201);
   return String(response.headers['set-cookie'][0]).split(';')[0];
 }
 
@@ -305,6 +306,111 @@ function plannerSteps(input: PlanInput, lessonId = input.focusId, minutes = 10) 
   };
 }
 
+const customInput = { title: 'Digital photography', goal: 'Learn to photograph moving subjects', dailyMinutes: 15 };
+const customOutline = {
+  description: 'Learn how exposure, motion, and practice influence your photographs.',
+  lessons: [
+    {
+      title: 'Aperture and exposure',
+      explanation: 'A wider aperture lets in more light when other settings stay fixed.',
+      example: 'Compare a photo at f/2.8 with one at f/8 using the same shutter speed and ISO.',
+      practice: 'Take two photos with different apertures and compare their brightness.',
+      question: { text: 'Which aperture is wider?', choices: ['f/8', 'f/2.8', 'f/16'], answer: 1, explanation: 'Lower f-numbers mean wider apertures.' },
+    },
+    {
+      title: 'Shutter speed and movement',
+      explanation: 'A short exposure can reduce motion blur.',
+      example: 'Compare moving feet at 1/500 second and 1/30 second.',
+      practice: 'Test two shutter speeds on a moving object.',
+      question: { text: 'Which exposure is shortest?', choices: ['1/30 s', '1/60 s', '1/500 s'], answer: 2, explanation: 'One five-hundredth of a second is shortest.' },
+    },
+    {
+      title: 'Review a series of photos',
+      explanation: 'Comparing a series helps you see how settings changed the result.',
+      example: 'Sort three photos by how clearly the subject is shown.',
+      practice: 'Pick one photo and explain which settings helped.',
+      question: { text: 'What helps you compare the effect of one setting?', choices: ['Change only that setting', 'Change every setting', 'Discard the photos'], answer: 0, explanation: 'Holding other settings steady isolates the effect.' },
+    },
+  ],
+  firstSession: ['Read the aperture explanation.', 'Compare photos at two apertures.', 'Recall which aperture lets in more light.'],
+};
+
+describe('custom subjects', () => {
+  it('creates a private classroom with a saved plan, avoids duplicates, and keeps progress across a restart', async () => {
+    temp = mkdtempSync(join(tmpdir(), 'learnmate-custom-'));
+    const path = join(temp, 'learnmate.sqlite');
+    const generate = vi.fn(async (_input: Parameters<StudyAI['generate']>[0]) => customOutline);
+    const server = await start(undefined, path, undefined, { provider: 'ollama', generate });
+    const cookie = await signUp(server);
+    const other = await signUp(server, undefined, 'other@example.test');
+    await server.post('/api/classrooms/custom').send(customInput).expect(401);
+
+    const { body: course } = await server.post('/api/classrooms/custom').set('Cookie', cookie).send(customInput).expect(201);
+    const url = '/api/classrooms/' + course.id;
+    expect(course).toMatchObject({
+      subject: { title: customInput.title, category: 'Custom subjects' }, source: null,
+      totalLessons: 3, nextLessonId: 'lesson-1', plan: { source: 'ai' },
+    });
+    expect(course.lessons.map(({ question }: { question: object }) => Object.keys(question).sort()))
+      .toEqual(Array.from({ length: 3 }, () => ['choices', 'text']));
+    expect(course.plan.steps).toEqual(customOutline.firstSession.map((task) => ({ task, lessonId: 'lesson-1', minutes: 5 })));
+    expect(generate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: 'custom_course', input: customInput }));
+    const { body: duplicate } = await server.post('/api/classrooms/custom').set('Cookie', cookie)
+      .send({ ...customInput, title: 'DIGITAL   Photography', goal: 'Change this goal' }).expect(201);
+    expect(duplicate).toEqual(course);
+    expect(generate).toHaveBeenCalledOnce();
+    await server.get(url).set('Cookie', other).expect(404);
+    await server.post('/api/classrooms').set('Cookie', other).send({ ...customInput, subjectId: course.subject.id }).expect(404);
+    expect((await server.get('/api/subjects').expect(200)).body).toHaveLength(10);
+    expect((await server.get('/api/classrooms').set('Cookie', other).expect(200)).body).toEqual([]);
+
+    await app!.close();
+    app = undefined;
+    const restarted = await start(undefined, path);
+    expect((await restarted.get(url).set('Cookie', cookie).expect(200)).body).toEqual(course);
+    await restarted.put(url + '/lessons/lesson-1/completion').set('Cookie', cookie).send({}).expect(200);
+    expect((await restarted.post(url + '/study-plan').set('Cookie', cookie).send({}).expect(200)).body)
+      .toMatchObject({ source: 'built-in', steps: [{ lessonId: 'lesson-2' }, { lessonId: 'lesson-2' }, { lessonId: 'lesson-2' }] });
+    expect((await restarted.post(url + '/quiz-attempts').set('Cookie', cookie).send({ answers: [1, 2, 0] }).expect(200)).body.score).toBe(3);
+    const dashboard = await restarted.get('/api/dashboard').set('Cookie', cookie).expect(200);
+    expect(dashboard.body.classrooms).toMatchObject([{ id: course.id, completedIds: ['lesson-1'], bestScore: 3 }]);
+  });
+
+  it('leaves no partial classroom after invalid generation and accepts a retry', async () => {
+    let now = Date.parse('2026-12-12T10:00:00Z');
+    const generate = vi.fn()
+      .mockResolvedValueOnce({ ...customOutline, firstSession: [] })
+      .mockResolvedValueOnce(customOutline);
+    const server = await start(undefined, ':memory:', () => new Date(now), { provider: 'ollama', generate });
+    const cookie = await signUp(server);
+    const create = () => server.post('/api/classrooms/custom').set('Cookie', cookie).send(customInput);
+    await create().expect(503);
+    expect((await server.get('/api/classrooms').set('Cookie', cookie).expect(200)).body).toEqual([]);
+    await create().expect(429);
+    now += 30_000;
+    await create().expect(201);
+  });
+
+  it('reuses the saved classroom when two requests for the same topic finish out of order', async () => {
+    let now = Date.parse('2026-12-12T10:00:00Z');
+    const started = Promise.withResolvers<void>();
+    const firstOutline = Promise.withResolvers<typeof customOutline>();
+    const generate = vi.fn().mockImplementationOnce(() => {
+      started.resolve();
+      return firstOutline.promise;
+    }).mockResolvedValueOnce(customOutline);
+    const server = await start(undefined, ':memory:', () => new Date(now), { provider: 'ollama', generate });
+    const cookie = await signUp(server);
+    const create = () => server.post('/api/classrooms/custom').set('Cookie', cookie).send(customInput).expect(201);
+    const first = create().then((response) => response);
+    await started.promise;
+    now += 30_000;
+    const second = await Promise.resolve(create()).finally(() => firstOutline.resolve(customOutline));
+    expect((await first).body.id).toBe(second.body.id);
+    expect((await server.get('/api/classrooms').set('Cookie', cookie).expect(200)).body).toHaveLength(1);
+  });
+});
+
 describe('study planner', () => {
   it.each([
     { outcome: 'a valid response', status: 200, reply: 'valid', source: 'ai' },
@@ -322,8 +428,8 @@ describe('study planner', () => {
     });
     vi.stubGlobal('fetch', fetchOllama);
     try {
-      const server = await start(serverPlanner({ OLLAMA_MODEL: 'qwen2.5:1.5b',
-        OPENAI_API_KEY: 'test-unused-key', OPENAI_MODEL: 'test-unused-model' }));
+      const server = await start(createPlanner(serverAI({ OLLAMA_MODEL: 'qwen2.5:1.5b',
+        OPENAI_API_KEY: 'test-unused-key', OPENAI_MODEL: 'test-unused-model' })));
       const { id, cookie } = await createPython(server);
       const base = `/api/classrooms/${id}`;
       const plan = (await server.post(`${base}/study-plan`).set('Cookie', cookie).send({}).expect(200)).body;

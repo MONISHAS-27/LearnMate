@@ -10,11 +10,12 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { Accounts, AUTH_COOKIE, SESSION_DURATION, tokenPattern } from './accounts';
+import type { StudyAI } from './ai';
 import { subjects, subjectSummary } from './curriculum';
 import { openDatabase } from './database';
 import { Learning } from './learning';
 import type { Mailer } from './mail';
-import { createOllamaPlanner, createOpenAIPlanner, type Planner } from './planner';
+import { createPlanner, type Planner } from './planner';
 import { Reminders } from './reminders';
 
 const SESSION_COOKIE = 'learnmate_session';
@@ -23,6 +24,10 @@ const settingsInput = z.object({
   dailyMinutes: z.union([z.literal(15), z.literal(30), z.literal(45)]),
 });
 const classroomInput = settingsInput.extend({ subjectId: z.string().min(1).max(40) });
+const customClassroomInput = settingsInput.extend({
+  title: z.string().trim().min(1).max(80).refine((title) => /[\p{L}\p{N}]/u.test(title))
+    .transform((title) => title.replace(/\s+/g, ' ')),
+});
 const archiveInput = z.object({ archived: z.boolean() });
 const choice = z.number().int().min(0).max(2);
 const quizInput = z.object({ answers: z.tuple([choice, choice, choice]) });
@@ -88,6 +93,12 @@ class LearningController {
   @Post('classrooms')
   create(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Body() body: unknown) {
     return this.learning.create(this.session(req, res), validate(classroomInput, body));
+  }
+
+  @Post('classrooms/custom')
+  createCustom(@Req() req: Request, @Body() body: unknown) {
+    const account = this.accounts.require(requestCookie(req, AUTH_COOKIE));
+    return this.learning.createCustom(account.session_id, validate(customClassroomInput, body));
   }
 
   @Get('classrooms/:id')
@@ -228,10 +239,10 @@ class AccountController {
 
 export async function createApp(options: {
   databasePath?: string; planner?: Planner; clock?: () => Date; webRoot?: string; quiet?: boolean;
-  mailer?: Mailer; scheduleReminders?: boolean;
+  mailer?: Mailer; scheduleReminders?: boolean; studyAI?: StudyAI;
 } = {}) {
   const db = openDatabase(options.databasePath ?? process.env.DATABASE_PATH ?? 'data/learnmate.sqlite');
-  const learning = new Learning(db, options.planner, options.clock);
+  const learning = new Learning(db, options.planner ?? createPlanner(options.studyAI), options.clock, options.studyAI);
   const accounts = new Accounts(db, learning, options.mailer, options.clock);
   const reminders = new Reminders(db, learning, options.mailer, options.clock);
   @Module({
@@ -277,10 +288,4 @@ export async function createApp(options: {
   await app.init();
   if (options.scheduleReminders) reminders.start();
   return app;
-}
-
-export function serverPlanner(env: NodeJS.ProcessEnv = process.env) {
-  const model = env.OLLAMA_MODEL?.trim();
-  if (model) return createOllamaPlanner(model, env.OLLAMA_BASE_URL?.trim() || 'http://127.0.0.1:11434');
-  return createOpenAIPlanner(env.OPENAI_API_KEY, env.OPENAI_MODEL);
 }

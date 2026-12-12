@@ -73,7 +73,7 @@ p { color: var(--muted); line-height: 1.6; }
 .empty-classrooms p, .classroom-card p { font-size: 13px; }
 .list { display: grid; gap: 9px; }
 .classroom-card { display: flex; align-items: center; gap: 12px; padding: 13px; }
-.classroom-info { min-width: 0; flex: 1; }
+.classroom-info { min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .title-link { font-weight: 730; }
 progress { display: block; width: 100%; max-width: 190px; height: 5px; margin-top: 8px; appearance: none; accent-color: var(--green); }
 progress::-webkit-progress-bar { background: #e4ede7; border-radius: 5px; }
@@ -102,7 +102,7 @@ th, td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
 .distribution-legend li { display: grid; align-items: center; grid-template-columns: 8px 1fr auto; gap: 7px; }
 .distribution-legend i { width: 8px; height: 8px; border-radius: 50%; }
 .course-comparison { display: grid; gap: 10px; max-height: 190px; overflow-y: auto; padding: 2px 5px 4px; }
-.course-comparison li div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 14px; }
+.course-comparison li div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 14px; overflow-wrap: anywhere; }
 .course-comparison li div > span { white-space: nowrap; }
 .course-comparison progress { width: 100%; max-width: none; height: 7px; margin-top: 5px; }
 .dashboard-with-analytics { grid-template-columns: minmax(230px, .8fr) minmax(0, 2fr); }
@@ -111,7 +111,7 @@ th, td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
 .subject-analytics-list { display: grid; gap: 14px; }
 .subject-analytics-card { min-width: 0; padding: 16px; scroll-margin-top: 16px; }
 .subject-analytics-title { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
-.subject-analytics-title h3 { font-size: 20px; }
+.subject-analytics-title h3 { font-size: 20px; overflow-wrap: anywhere; }
 .subject-analytics-title span { color: var(--muted); font-size: 14px; }
 .subject-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .subject-chart { min-width: 0; border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
@@ -185,14 +185,14 @@ th, td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
 .catalog-search { display: grid; gap: 6px; max-width: 420px; margin-bottom: 14px; }
 .catalog-search label, .classroom-form > label { font-size: 14px; font-weight: 700; }
 .catalog { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px; }
-.course-card { padding: 16px; display: flex; flex-direction: column; gap: 7px; }
+.course-card { padding: 16px; display: flex; flex-direction: column; gap: 7px; overflow-wrap: anywhere; }
 .course-top, .course-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .course-top > span:last-child, .course-footer > span { color: var(--muted); font-size: 12px; }
 .course-card p { font-size: 14px; flex: 1; }
 .course-footer { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 8px; }
 .course-footer > span { display: flex; gap: 5px; align-items: center; }
 .classroom-form { padding: 18px; margin-bottom: 18px; max-width: 600px; display: grid; gap: 8px; }
-textarea, select, input[type="search"] { color: var(--ink); width: 100%; border: 1px solid #c9d7ce; border-radius: 8px; padding: 8px 10px; background: white; }
+textarea, select, input[type="search"], .classroom-form input { color: var(--ink); width: 100%; border: 1px solid #c9d7ce; border-radius: 8px; padding: 8px 10px; background: white; }
 textarea { min-height: 80px; resize: vertical; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 .course-heading { display: flex; gap: 13px; align-items: center; overflow-wrap: anywhere; }
@@ -203,7 +203,7 @@ textarea { min-height: 80px; resize: vertical; }
 .classroom-status { margin-bottom: 12px; color: var(--green); }
 .classroom-grid { margin-top: 0; }
 .roadmap-list { display: grid; gap: 8px; }
-.roadmap-list a { display: grid; grid-template-columns: auto 1fr auto; gap: 11px; align-items: center; border: 1px solid var(--line); border-radius: 9px; padding: 8px; }
+.roadmap-list a { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 11px; align-items: center; border: 1px solid var(--line); border-radius: 9px; padding: 8px; overflow-wrap: anywhere; }
 .roadmap-list a:hover { background: #f2f8f3; }
 .roadmap-list small { display: block; color: var(--muted); }
 .roadmap-step { display: grid; width: 31px; height: 31px; place-items: center; border-radius: 8px; background: #eef1ee; color: var(--muted); font-weight: 700; }
@@ -216,7 +216,7 @@ textarea { min-height: 80px; resize: vertical; }
 .plan-list li { display: grid; grid-template-columns: auto 1fr; gap: 8px; border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
 .plan-list li > span { color: var(--green); font-size: 12px; font-weight: 700; white-space: nowrap; }
 .plan-list p { font-size: 14px; overflow-wrap: anywhere; }
-.reading-page { max-width: 760px; margin: 0 auto; }
+.reading-page { max-width: 760px; margin: 0 auto; overflow-wrap: anywhere; }
 .lesson, .quiz-form { padding: clamp(15px, 3vw, 26px); display: grid; gap: 9px; }
 .lesson h2:not(:first-child) { margin-top: 8px; }
 pre { background: #142b24; color: #e1f0e8; padding: 14px; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }

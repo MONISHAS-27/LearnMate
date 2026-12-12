@@ -1,4 +1,4 @@
-import { StrictMode, Suspense, lazy, useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
+import { StrictMode, Suspense, lazy, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -142,10 +142,12 @@ function DashboardRoute() {
 
 type ClassroomSettings = Pick<Classroom, 'goal' | 'dailyMinutes'>;
 
-function ClassroomForm({ subject, settings, save, cancel }: {
-  subject: Subject; settings?: ClassroomSettings; save: (settings: ClassroomSettings) => Promise<void>; cancel: () => void;
+function ClassroomForm({ subject, settings, initialTitle, save, cancel }: {
+  subject?: Subject; settings?: ClassroomSettings; initialTitle?: string;
+  save: (settings: ClassroomSettings, title: string) => Promise<void>; cancel: () => void;
 }) {
   const formId = useId();
+  const [title, setTitle] = useState(initialTitle ?? '');
   const [goal, setGoal] = useState(settings?.goal ?? '');
   const [minutes, setMinutes] = useState(settings?.dailyMinutes ?? 30);
   const [busy, setBusy] = useState(false);
@@ -155,7 +157,7 @@ function ClassroomForm({ subject, settings, save, cancel }: {
     setBusy(true);
     setError('');
     try {
-      await save({ goal, dailyMinutes: minutes });
+      await save({ goal, dailyMinutes: minutes }, title);
     } catch (failure) {
       setError((failure as Error).message);
     } finally {
@@ -163,40 +165,74 @@ function ClassroomForm({ subject, settings, save, cancel }: {
     }
   }
   return <form className="panel classroom-form" onSubmit={submit} aria-labelledby={`${formId}-heading`}>
-    <div className="section-heading"><h2 id={`${formId}-heading`}>{settings ? 'Classroom settings' : `Start ${subject.title}`}</h2>{!settings && <CourseIcon id={subject.id} />}</div>
+    <div className="section-heading">
+      <h2 id={`${formId}-heading`}>{settings ? 'Classroom settings' : subject ? `Start ${subject.title}` : 'Add custom subject'}</h2>
+      {!settings && <CourseIcon id={subject?.id ?? 'custom'} />}
+    </div>
+    {!subject && <>
+      <label htmlFor={`${formId}-title`}>Subject name</label>
+      <input id={`${formId}-title`} autoFocus required maxLength={80} value={title}
+        onChange={(event) => setTitle(event.target.value)} placeholder="For example, Digital photography" disabled={busy} />
+    </>}
     <label htmlFor={`${formId}-goal`}>What do you want to learn?</label>
-    <textarea autoFocus required minLength={3} maxLength={240} id={`${formId}-goal`} value={goal} onChange={(event) => setGoal(event.target.value)} placeholder="For example, learn enough to solve beginner exercises" disabled={busy} />
+    <textarea autoFocus={Boolean(subject)} required minLength={3} maxLength={240} id={`${formId}-goal`} value={goal} onChange={(event) => setGoal(event.target.value)} placeholder="For example, learn enough to solve beginner exercises" disabled={busy} />
     <label htmlFor={`${formId}-minutes`}>Daily study time</label>
     <select id={`${formId}-minutes`} value={minutes} onChange={(event) => setMinutes(Number(event.target.value))} disabled={busy}>
       {[15, 30, 45].map((value) => <option key={value} value={value}>{value} minutes</option>)}
     </select>
     {error && <p className="error" role="alert">{error}</p>}
+    {!subject && busy && <p role="status">AI is drafting your lessons and first study plan. This may take up to two minutes.</p>}
     <div className="actions"><button type="button" className="button secondary" onClick={cancel} disabled={busy}>Cancel</button>
-      <button className="button primary" disabled={busy}>{busy ? 'Saving…' : settings ? 'Save settings' : 'Create classroom'}</button></div>
+      <button className="button primary" disabled={busy}>{busy ? (subject ? 'Saving…' : 'Creating…') : settings ? 'Save settings' : subject ? 'Create classroom' : 'Generate classroom'}</button></div>
   </form>;
 }
 
 function CoursesPage() {
   const navigate = useNavigate();
+  const isOpen = useRef(false);
+  const auth = useAuth();
   const catalog = useData<Subject[]>('/subjects');
   const classrooms = useData<Classroom[]>('/classrooms');
-  const [selected, setSelected] = useState<Subject | null>(null);
+  const [selected, setSelected] = useState<Subject | { initialTitle: string } | null>(null);
   const [category, setCategory] = useState('All courses');
   const [search, setSearch] = useState('');
+  useEffect(() => {
+    isOpen.current = true;
+    return () => { isOpen.current = false; };
+  }, []);
+  const customSubjects = classrooms.data?.map(({ subject }) => subject).filter(({ category }) => category === 'Custom subjects') ?? [];
   const categories = ['All courses', 'Programming', 'Web development', 'Quantitative skills', 'Exam preparation'];
+  if (customSubjects.length) categories.push('Custom subjects');
   const query = search.trim().toLowerCase();
-  const courses = catalog.data?.filter((subject) =>
+  const courses = [...(catalog.data ?? []), ...customSubjects].filter((subject) =>
     (category === 'All courses' || subject.category === category) &&
-    `${subject.title} ${subject.description}`.toLowerCase().includes(query)) ?? [];
+    `${subject.title} ${subject.description}`.toLowerCase().includes(query));
 
   async function create(subjectId: string, settings: ClassroomSettings) {
     const classroom = await api<Classroom>('/classrooms', { method: 'POST', body: { subjectId, ...settings } });
     navigate(`/classrooms/${classroom.id}`);
   }
 
+  async function createCustom(settings: ClassroomSettings, title: string) {
+    const classroom = await api<Detail>('/classrooms/custom', { method: 'POST', body: { ...settings, title } });
+    if (isOpen.current) navigate(`/classrooms/${classroom.id}`);
+  }
+
   return <>
-    <div className="page-heading"><h1>Explore courses</h1><p>Choose a subject to start a three-lesson roadmap.</p></div>
-    {selected && <ClassroomForm key={selected.id} subject={selected} save={(settings) => create(selected.id, settings)} cancel={() => setSelected(null)} />}
+    <div className="page-heading dashboard-heading">
+      <div><h1>Explore courses</h1><p>Choose a subject to start a three-lesson roadmap.</p></div>
+      <button className="button secondary" disabled={Boolean(selected && 'initialTitle' in selected)}
+        onClick={() => { setSelected({ initialTitle: search.trim().slice(0, 80) }); window.scrollTo(0, 0); }}>
+        <Plus size={16} /> Add custom subject
+      </button>
+    </div>
+    {selected && ('id' in selected
+      ? <ClassroomForm key={selected.id} subject={selected} save={(settings) => create(selected.id, settings)} cancel={() => setSelected(null)} />
+      : auth.data?.account
+        ? <ClassroomForm key="custom" initialTitle={selected.initialTitle} save={createCustom} cancel={() => setSelected(null)} />
+        : <div className="panel classroom-form">
+          {!auth.data ? <Notice error={auth.error} retry={auth.retry} /> : <p><Link className="text-link" to="/signin">Sign in</Link> to add a custom subject.</p>}
+        </div>)}
     {!catalog.data || !classrooms.data ? <Notice error={catalog.error ?? classrooms.error} retry={() => { catalog.retry(); classrooms.retry(); }} /> : <>
       <div className="catalog-search">
         <label htmlFor="course-search">Search courses</label>
@@ -205,6 +241,7 @@ function CoursesPage() {
       <div className="filters" role="group" aria-label="Course categories">{categories.map((value) => <button key={value} className="filter" aria-pressed={value === category} onClick={() => setCategory(value)}>{value}</button>)}</div>
       {courses.length === 0 && <div className="panel empty-classrooms">
         <h3>No matching courses</h3>
+        {query && <p>Use Add custom subject to start a classroom for this topic.</p>}
         <button className="button secondary" onClick={() => { setSearch(''); setCategory('All courses'); }}>Clear filters</button>
       </div>}
       <div className="catalog">{courses.map((subject) => {
@@ -292,6 +329,7 @@ function ClassroomPage() {
     <div className="classroom-grid">
       <section className="panel roadmap">
         <div className="section-heading"><div><h2>Roadmap</h2><p>{classroom.completedIds.length} of {classroom.totalLessons} lessons complete</p></div><span className="heading-icon"><ListChecks size={21} /></span></div>
+        {!classroom.source && <p className="plan-source">AI-generated lessons</p>}
         <ol className="roadmap-list">{classroom.lessons.map((lesson, index) => {
           const completed = classroom.completedIds.includes(lesson.id);
           return <li key={lesson.id}><Link to={`lessons/${lesson.id}`}>
@@ -353,7 +391,8 @@ function LessonPage() {
       <h2>Overview</h2><p>{lesson.explanation}</p>
       <h2>Worked example</h2><pre><code>{lesson.example}</code></pre>
       <h2>Practice</h2><p>{lesson.practice}</p>
-      <a className="text-link" href={classroom.source.url} target="_blank" rel="noreferrer">{classroom.source.label} <ExternalLink size={15} /></a>
+      {classroom.source ? <a className="text-link" href={classroom.source.url} target="_blank" rel="noreferrer">{classroom.source.label} <ExternalLink size={15} /></a>
+        : <p className="plan-source">AI-generated lesson</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {classroom.archived ? <p className="notice">This classroom is archived. <Link className="text-link" to={root}>Go to classroom</Link></p> :
         <div className="actions">{completed ? <Link className="button primary" to={nextPath}>{next ? 'Next lesson' : 'Go to quiz'} <ArrowRight size={16} /></Link> :

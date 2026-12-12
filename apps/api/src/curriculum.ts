@@ -18,7 +18,9 @@ const subjectSchema = z.object({
 
 export const subjects = z.array(subjectSchema).length(10)
   .refine((items) => new Set(items.map(({ id }) => id)).size === items.length).parse(content);
-export type Subject = z.infer<typeof subjectSchema>;
+type CatalogSubject = z.infer<typeof subjectSchema>;
+export type CustomSubject = Omit<CatalogSubject, 'source'> & { source: null };
+export type Subject = CatalogSubject | CustomSubject;
 
 export function subjectSummary({ id, title, category, description }: Subject) {
   return { id, title, category, description };

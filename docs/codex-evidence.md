@@ -96,6 +96,12 @@ The user asked, “next step we have to connect the free ai.” LearnMate can no
 
 Type checks, the production build, 23 API tests, and six Chromium scenarios passed. An additional production browser check used a local Ollama API test server. Chromium displayed and reloaded an **AI-generated plan**, then displayed a **Built-in plan** after the test server returned a model-not-found error. The Cloud network denied the model registry request, so the Qwen model itself was not run in this check.
 
+## Custom subjects on December 12, 2026
+
+The user approved adding custom subjects so learners can search for a topic outside the catalog and generate their own course and plan. Course search prefills the topic in the creation form. A signed-in learner provides a goal and daily budget. The configured AI returns three lessons, three practice questions, and three first-session tasks in one structured response. The server validates that response, assigns lesson IDs and minutes, and saves the course and plan together. Custom classrooms are private to the learner and appear in their dashboard and course search. [Course-generation prompt and schema](../apps/api/src/custom-course.ts)
+
+Type checks, the production build, 26 API tests, and seven Chromium scenarios passed. API tests covered account isolation, hidden quiz answers, restart persistence, failed generation, and concurrent duplicate requests. A separate production browser check at 320px created a photography course using a local Ollama API test server, reopened the saved plan, found the course through search, and passed its quiz. The Cloud network blocked access to the Ollama model registry, so the Qwen model itself was not exercised.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

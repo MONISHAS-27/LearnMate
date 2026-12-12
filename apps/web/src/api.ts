@@ -29,7 +29,7 @@ export interface StudyPlan {
   steps: { lessonId: string; task: string; minutes: number }[];
 }
 export interface Detail extends Classroom {
-  source: { label: string; url: string };
+  source: { label: string; url: string } | null;
   lessons: Lesson[];
   plan: StudyPlan | null;
 }
