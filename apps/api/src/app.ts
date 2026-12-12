@@ -32,8 +32,11 @@ const diaryIdInput = z.uuid();
 const diaryNoteInput = z.object({ note: z.string().max(4000).refine((note) => note.trim().length > 0) });
 const emailInput = z.string().trim().toLowerCase().pipe(z.email().max(254));
 const credentialsInput = z.object({ email: emailInput, password: z.string().min(1).max(128) });
-const signupInput = credentialsInput.extend({ password: z.string().min(8).max(128) });
+const newPasswordInput = z.string().min(8).max(128);
+const signupInput = credentialsInput.extend({ password: newPasswordInput });
 const verificationInput = z.object({ token: z.string().regex(tokenPattern) });
+const resetRequestInput = z.object({ email: emailInput });
+const resetPasswordInput = verificationInput.extend({ password: newPasswordInput });
 const reminderInput = z.object({ time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable() });
 
 function requestCookie(req: Request, name: string) {
@@ -184,6 +187,21 @@ class AccountController {
     return this.accounts.signOut(requestCookie(req, AUTH_COOKIE));
   }
 
+  @Post('auth/forgot-password')
+  @HttpCode(202)
+  requestPasswordReset(@Req() req: Request, @Body() body: unknown) {
+    return this.accounts.requestPasswordReset(validate(resetRequestInput, body).email, req.ip ?? '');
+  }
+
+  @Post('auth/reset-password')
+  @HttpCode(200)
+  async resetPassword(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Body() body: unknown) {
+    const { token, password } = validate(resetPasswordInput, body);
+    await this.accounts.resetPassword(token, password, req.ip ?? '');
+    res.clearCookie(AUTH_COOKIE, cookieOptions(req));
+    return this.accounts.signOut(requestCookie(req, AUTH_COOKIE));
+  }
+
   @Post('auth/send-verification')
   @HttpCode(200)
   sendVerification(@Req() req: Request) {
@@ -249,7 +267,7 @@ export async function createApp(options: {
   if (webRoot && existsSync(join(webRoot, 'index.html'))) {
     app.use(express.static(webRoot, { index: false, redirect: false }));
     app.use((req: Request, res: Response, next: () => void) => {
-      if (req.method === 'GET' && /^\/(?:$|(?:courses|signin|signup|account|verify-email)\/?$|classrooms\/[^/.]+(?:\/(?:quiz|lessons\/[^/.]+))?\/?$)/.test(req.path)) {
+      if (req.method === 'GET' && /^\/(?:$|(?:courses|signin|signup|account|verify-email|forgot-password|reset-password)\/?$|classrooms\/[^/.]+(?:\/(?:quiz|lessons\/[^/.]+))?\/?$)/.test(req.path)) {
         res.sendFile(join(webRoot, 'index.html'));
         return;
       }

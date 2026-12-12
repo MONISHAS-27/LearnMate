@@ -1,5 +1,5 @@
-import { BookOpen, CircleCheck, Mail } from 'lucide-react';
-import { createContext, useContext, useState, type FormEvent, type ReactNode } from 'react';
+import { BookOpen, CircleCheck, Eye, EyeOff, Mail } from 'lucide-react';
+import { createContext, useContext, useState, type ComponentPropsWithoutRef, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { api } from './api';
 import { useData } from './use-data';
@@ -16,6 +16,7 @@ interface AuthStatus {
 }
 
 const AuthContext = createContext<ReturnType<typeof useData<AuthStatus>> | null>(null);
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const auth = useData<AuthStatus>('/auth/me');
@@ -37,6 +38,21 @@ function AccountCard({ title, children }: { title: string; children: ReactNode }
   </section>;
 }
 
+function PasswordField({ label, id, ...input }: ComponentPropsWithoutRef<'input'> & { label: string; id: string }) {
+  const [visible, setVisible] = useState(false);
+  return <>
+    <label htmlFor={id}>{label}</label>
+    <div className="password-field">
+      <input {...input} id={id} type={visible ? 'text' : 'password'} />
+      <button type="button" className="password-toggle" aria-controls={id}
+        aria-label={`${visible ? 'Hide' : 'Show'} ${label.toLowerCase()}`}
+        disabled={input.disabled} onClick={() => setVisible(!visible)}>
+        {visible ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+      </button>
+    </div>
+  </>;
+}
+
 export function SignInPage({ signup = false }: { signup?: boolean }) {
   const auth = useAuth();
   const [busy, setBusy] = useState(false);
@@ -49,7 +65,7 @@ export function SignInPage({ signup = false }: { signup?: boolean }) {
     const fields = new FormData(event.currentTarget);
     const email = String(fields.get('email') ?? '').trim();
     const password = String(fields.get('password') ?? '');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!emailPattern.test(email)) {
       setError('Enter a valid email address.');
       return;
     }
@@ -78,16 +94,14 @@ export function SignInPage({ signup = false }: { signup?: boolean }) {
       <label htmlFor="account-email">Email address</label>
       <input id="account-email" name="email" type="email" autoComplete="email"
         required maxLength={254} disabled={busy} />
-      <label htmlFor="account-password">Password</label>
-      <input id="account-password" name="password" type="password" autoComplete={signup ? 'new-password' : 'current-password'}
+      <PasswordField label="Password" id="account-password" name="password" autoComplete={signup ? 'new-password' : 'current-password'}
         required minLength={signup ? 8 : undefined}
         maxLength={128} disabled={busy} aria-describedby={signup ? 'password-help' : undefined} />
-      {signup && <>
+      {signup ? <>
         <p id="password-help" className="field-hint">Use at least 8 characters.</p>
-        <label htmlFor="account-confirm">Confirm password</label>
-        <input id="account-confirm" name="confirm-password" type="password" autoComplete="new-password"
+        <PasswordField label="Confirm password" id="account-confirm" name="confirm-password" autoComplete="new-password"
           required maxLength={128} disabled={busy} />
-      </>}
+      </> : <Link className="text-link forgot-password-link" to="/forgot-password">Forgot password?</Link>}
       {error && <p className="error" role="alert">{error}</p>}
       <button className="button primary" disabled={busy || !auth.data}>{busy ? 'Please wait…' : signup ? 'Create account' : 'Sign in'}</button>
       {auth.error && <button className="button secondary" type="button" onClick={auth.retry}>Retry connection</button>}
@@ -95,6 +109,102 @@ export function SignInPage({ signup = false }: { signup?: boolean }) {
     <p className="account-alternate">{signup ? 'Already have an account?' : 'New to LearnMate?'}{' '}
       <Link className="text-link" to={signup ? '/signin' : '/signup'}>{signup ? 'Sign in' : 'Create an account'}</Link>
     </p>
+  </AccountCard>;
+}
+
+export function ForgotPasswordPage() {
+  const auth = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [requested, setRequested] = useState(false);
+  const [error, setError] = useState('');
+  const mailConfigured = auth.data?.mailConfigured;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const email = String(new FormData(event.currentTarget).get('email') ?? '').trim();
+    if (!emailPattern.test(email)) {
+      setError('Enter a valid email address.');
+      return;
+    }
+    setError('');
+    setBusy(true);
+    try {
+      await api('/auth/forgot-password', { method: 'POST', body: { email } });
+      setRequested(true);
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <AccountCard title="Forgot your password?">
+    {requested ? <p className="success" role="status">If an account exists for that address, you’ll receive a reset link. Check your inbox and spam folder.</p> : <>
+      <p>Enter the email address you use for LearnMate. The reset link expires in 30 minutes.</p>
+      <form className="account-form" onSubmit={submit} noValidate>
+        <label htmlFor="forgot-email">Email address</label>
+        <input id="forgot-email" name="email" type="email" autoComplete="email" required maxLength={254} disabled={busy} />
+        {mailConfigured === false && <p className="error" role="alert">Password reset by email is unavailable. Contact the LearnMate administrator.</p>}
+        {error && <p className="error" role="alert">{error}</p>}
+        <button className="button primary" disabled={busy || !mailConfigured}>{busy ? 'Requesting…' : 'Send reset link'}</button>
+        {auth.error && <button className="button secondary" type="button" onClick={auth.retry}>Retry connection</button>}
+      </form>
+    </>}
+    <Link className="text-link" to="/signin">Back to sign in</Link>
+  </AccountCard>;
+}
+
+export function ResetPasswordPage() {
+  const { hash } = useLocation();
+  const auth = useAuth();
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const [reset, setReset] = useState(false);
+  const [error, setError] = useState('');
+  const token = hash.slice(1);
+  const hasLink = /^[\w-]{43}$/.test(token);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const password = String(fields.get('password') ?? '');
+    if (password.length < 8 || password.length > 128) {
+      setError('Use a password with 8 to 128 characters.');
+      return;
+    }
+    if (password !== fields.get('confirm-password')) {
+      setError('The passwords do not match.');
+      return;
+    }
+    setError('');
+    setBusy(true);
+    try {
+      const status = await api<AuthStatus>('/auth/reset-password', { method: 'POST', body: { token, password } });
+      auth.update(status);
+      setReset(true);
+      navigate('/reset-password', { replace: true });
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <AccountCard title="Reset your password">
+    {reset ? <p className="success" role="status"><CircleCheck size={18} aria-hidden="true" /> Password updated. Sign in with your new password.</p>
+      : hasLink ? <form className="account-form" onSubmit={submit} noValidate>
+        <PasswordField label="New password" id="reset-password" name="password" autoComplete="new-password"
+          required minLength={8} maxLength={128} disabled={busy} aria-describedby="reset-password-help" />
+        <p id="reset-password-help" className="field-hint">Use at least 8 characters.</p>
+        <PasswordField label="Confirm password" id="reset-confirm" name="confirm-password" autoComplete="new-password"
+          required maxLength={128} disabled={busy} />
+        {error && <p className="error" role="alert">{error}</p>}
+        <button className="button primary" disabled={busy}>{busy ? 'Updating…' : 'Update password'}</button>
+      </form> : <p>Open the reset link from your email, or request a new one.</p>}
+    <div className="account-footer">
+      <Link className="text-link" to="/signin">Back to sign in</Link>
+      {!reset && <Link className="text-link" to="/forgot-password">Request a new link</Link>}
+    </div>
   </AccountCard>;
 }
 

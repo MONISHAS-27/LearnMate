@@ -7,7 +7,7 @@ import {
   LibraryBig, ListChecks, Pencil, Plus, Sparkles, Target, Terminal, Trophy, UserRound,
 } from 'lucide-react';
 import { api, type Classroom, type Dashboard, type Detail, type QuizResult, type StudyPlan, type Subject } from './api';
-import { AccountPage, AuthProvider, ClassroomReminder, SignInPage, useAuth, VerifyEmailPage } from './account';
+import { AccountPage, AuthProvider, ClassroomReminder, ForgotPasswordPage, ResetPasswordPage, SignInPage, useAuth, VerifyEmailPage } from './account';
 import StudyDiary from './study-diary';
 import { useData } from './use-data';
 import './style.css';
@@ -418,6 +418,8 @@ function App() {
     <Route path="/classrooms/:id/quiz" element={<QuizPage />} />
     <Route path="/signin" element={<SignInPage key="signin" />} />
     <Route path="/signup" element={<SignInPage key="signup" signup />} />
+    <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+    <Route path="/reset-password" element={<ResetPasswordPage />} />
     <Route path="/account" element={<AccountPage />} />
     <Route path="/verify-email" element={<VerifyEmailPage />} />
     <Route path="*" element={<><h1>Page not found</h1><BackLink to="/">Dashboard</BackLink></>} />

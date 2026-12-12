@@ -130,6 +130,12 @@ th, td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
 .account-form label, .reminder-form label { font-size: 14px; font-weight: 700; }
 .account-form input, .reminder-form input { color: var(--ink); width: 100%; border: 1px solid #c9d7ce; border-radius: 8px; padding: 8px 10px; background: white; }
 .account-form label:not(:first-child), .account-form .button { margin-top: 6px; }
+.password-field { position: relative; }
+.password-field input { padding-inline-end: 48px; }
+.password-toggle { position: absolute; inset-block: 1px; inset-inline-end: 1px; width: 44px; display: grid; place-items: center; border-radius: 7px; color: var(--green); }
+.password-toggle:hover:not(:disabled) { background: #eaf4ed; }
+.password-toggle:focus-visible { outline-offset: -3px; }
+.forgot-password-link { justify-self: end; padding-block: 5px; }
 .field-hint { font-size: 13px; }
 .account-alternate { border-top: 1px solid var(--line); margin-top: 3px; padding-top: 12px; }
 .account-email { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }

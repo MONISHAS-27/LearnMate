@@ -189,10 +189,10 @@ test('requires sign-in for the dashboard and preserves guest notes on sign-up', 
   const signup = page.getByRole('region', { name: 'Create your account' });
   await signup.getByLabel('Email address').fill('learner@example.com');
   await signup.getByLabel('Password', { exact: true }).fill('test-password-2026');
-  await signup.getByLabel('Confirm password').fill('different-password');
+  await signup.getByLabel('Confirm password', { exact: true }).fill('different-password');
   await signup.getByRole('button', { name: 'Create account', exact: true }).click();
   await expect(signup.getByRole('alert')).toHaveText('The passwords do not match.');
-  await signup.getByLabel('Confirm password').fill('test-password-2026');
+  await signup.getByLabel('Confirm password', { exact: true }).fill('test-password-2026');
   await signup.getByRole('button', { name: 'Create account', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible();
   await expect(page.getByText('learner@example.com')).toBeVisible();
@@ -218,4 +218,40 @@ test('requires sign-in for the dashboard and preserves guest notes on sign-up', 
   await page.getByRole('link', { name: 'Dashboard', exact: true }).click();
   await expect(signin).toBeVisible();
   await expect(diary).toHaveCount(0);
+});
+
+test('toggles password visibility and opens password recovery on a narrow screen', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 812 });
+  await page.goto('/signin');
+  const signin = page.getByRole('region', { name: 'Sign in to LearnMate' });
+  const password = signin.getByLabel('Password', { exact: true });
+  await password.fill('example-password');
+  await expect(password).toHaveAttribute('type', 'password');
+  await signin.getByRole('button', { name: 'Show password' }).press('Enter');
+  await expect(password).toHaveAttribute('type', 'text');
+  await signin.getByRole('button', { name: 'Hide password' }).click();
+  await expect(password).toHaveAttribute('type', 'password');
+  await expect(password).toHaveValue('example-password');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+
+  await signin.getByRole('link', { name: 'Create an account' }).click();
+  const signup = page.getByRole('region', { name: 'Create your account' });
+  const confirmation = signup.getByLabel('Confirm password', { exact: true });
+  await signup.getByRole('button', { name: 'Show confirm password' }).click();
+  await expect(confirmation).toHaveAttribute('type', 'text');
+  await expect(signup.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'password');
+  await signup.getByRole('link', { name: 'Sign in', exact: true }).click();
+
+  await signin.getByRole('link', { name: 'Forgot password?' }).click();
+  const forgot = page.getByRole('region', { name: 'Forgot your password?' });
+  await expect(forgot.getByRole('alert')).toContainText('Password reset by email is unavailable');
+  await expect(forgot.getByRole('button', { name: 'Send reset link' })).toBeDisabled();
+  await forgot.getByRole('link', { name: 'Back to sign in' }).click();
+  await expect(signin).toBeVisible();
+
+  await page.goto('/reset-password');
+  const reset = page.getByRole('region', { name: 'Reset your password' });
+  await expect(reset.getByText('Open the reset link from your email, or request a new one.')).toBeVisible();
+  await reset.getByRole('link', { name: 'Request a new link' }).click();
+  await expect(forgot).toBeVisible();
 });

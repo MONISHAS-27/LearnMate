@@ -42,6 +42,7 @@ it('creates a persistent account, claims existing guest data, and revokes the co
   await request(server).get('/api/classrooms/' + room.body.id).set('Cookie', guestCookie).expect(404);
   await request(server).post('/api/auth/signup').send({ ...credentials, email: 'STUDENT@EXAMPLE.TEST' }).expect(409);
   await request(server).post('/api/auth/signin').send({ ...credentials, password: 'incorrect' }).expect(401);
+  await request(server).post('/api/auth/forgot-password').send({ email: credentials.email }).expect(503);
 
   const secondBrowser = request.agent(server);
   await secondBrowser.post('/api/auth/signin').send(credentials).expect(200);
@@ -55,6 +56,75 @@ it('creates a persistent account, claims existing guest data, and revokes the co
   expect((await restarted.get('/api/auth/me').set('Cookie', accountCookie).expect(200)).body.account).toBeNull();
   await restarted.get('/api/classrooms/' + room.body.id).set('Cookie', accountCookie).expect(404);
   await restarted.get('/api/dashboard').set('Cookie', accountCookie).expect(401);
+});
+
+it('resets a password with a single-use emailed link and signs out every existing session', async () => {
+  temp = mkdtempSync(join(tmpdir(), 'learnmate-reset-'));
+  const databasePath = join(temp, 'learnmate.sqlite');
+  const messages: Delivery[] = [];
+  const mailer: Mailer = {
+    baseUrl: new URL('https://learnmate.example.test'),
+    async send(message) { messages.push(message); },
+  };
+  app = await createApp({ quiet: true, databasePath, mailer });
+  const server = app.getHttpServer();
+  const firstBrowser = request.agent(server);
+  const secondBrowser = request.agent(server);
+  const signup = await firstBrowser.post('/api/auth/signup').send(credentials).expect(201);
+  const signin = await secondBrowser.post('/api/auth/signin').send(credentials).expect(200);
+  const cookies = [signup, signin].map((response) => String(response.headers['set-cookie'][0]).split(';')[0]);
+  const room = await firstBrowser.post('/api/classrooms').send(classroom).expect(201);
+
+  const known = await request(server).post('/api/auth/forgot-password').send({ email: credentials.email }).expect(202);
+  const unknown = await request(server).post('/api/auth/forgot-password').send({ email: 'unknown@example.test' }).expect(202);
+  const repeated = await request(server).post('/api/auth/forgot-password').send({ email: credentials.email }).expect(202);
+  expect(known.body).toEqual({ accepted: true });
+  expect(unknown.body).toEqual(known.body);
+  expect(repeated.body).toEqual(known.body);
+  await expect.poll(() => messages.length).toBe(1);
+  expect(messages[0].to).toBe('student@example.test');
+  const token = messages[0].text.match(/https:\/\/learnmate\.example\.test\/reset-password#([\w-]{43})/)?.[1];
+  expect(token).toBeTruthy();
+
+  await app.close();
+  app = await createApp({ quiet: true, databasePath, mailer });
+  const restarted = request(app.getHttpServer());
+  await restarted.post('/api/auth/reset-password').send({ token, password: 'short' }).expect(400);
+  const newCredentials = { ...credentials, password: 'my-new-password-2026' };
+  const reset = () => restarted.post('/api/auth/reset-password').send({ token, password: newCredentials.password });
+  const responses = await Promise.all([reset(), reset()]);
+  expect(responses.map(({ status }) => status).sort()).toEqual([200, 400]);
+  for (const cookie of cookies) await restarted.get('/api/dashboard').set('Cookie', cookie).expect(401);
+  await restarted.post('/api/auth/signin').send(credentials).expect(401);
+  const newSession = request.agent(app.getHttpServer());
+  await newSession.post('/api/auth/signin').send(newCredentials).expect(200);
+  const dashboard = await newSession.get('/api/dashboard').expect(200);
+  expect(dashboard.body.classrooms[0].id).toBe(room.body.id);
+});
+
+it('rejects superseded and expired reset links', async () => {
+  let now = Date.parse('2026-12-12T09:00:00Z');
+  const messages: Delivery[] = [];
+  const mailer: Mailer = {
+    baseUrl: new URL('https://learnmate.example.test'),
+    async send(message) { messages.push(message); },
+  };
+  app = await createApp({ quiet: true, clock: () => new Date(now), databasePath: ':memory:', mailer });
+  const client = request(app.getHttpServer());
+  await client.post('/api/auth/signup').send(credentials).expect(201);
+  const ask = () => client.post('/api/auth/forgot-password').send({ email: credentials.email }).expect(202);
+  const reset = (index: number) => client.post('/api/auth/reset-password').send({
+    token: messages[index].text.match(/#([\w-]{43})/)?.[1], password: 'new-password-2026',
+  });
+  await ask();
+  await expect.poll(() => messages.length).toBe(1);
+  now += 60_000;
+  await ask();
+  await expect.poll(() => messages.length).toBe(2);
+  await reset(0).expect(400);
+  now += 30 * 60_000;
+  await reset(1).expect(400);
+  await client.post('/api/auth/signin').send(credentials).expect(200);
 });
 
 it('verifies the account and delivers a scheduled current plan once, including after an SMTP retry', async () => {

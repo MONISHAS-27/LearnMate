@@ -84,6 +84,12 @@ Type checks, the production build, 18 API tests, and five Chromium scenarios pas
 
 The user asked “can we do one commit here today”. The commit `Test LearnMate CI on Node 22 and 24` adds CI coverage for the minimum Node.js version supported by `7b1c49c`. On Node.js 22.12.0, Vitest needs `--experimental-sqlite` because it imports the database module directly. With the change applied on top of `5c665a9`, both Node.js 22.12.0 and 24.22.3 passed a clean dependency install, type checks, 18 API tests, the production build, and five Chromium scenarios in Codex Cloud. [Verification workflow](../.github/workflows/ci.yml)
 
+## Password visibility and recovery on December 12, 2026
+
+The user asked for a password visibility eye on sign-in and a forgot-password option that lets users reset their password. Sign-in, sign-up, and reset fields now have independent visibility buttons. Password recovery uses the existing SMTP settings and sends a one-time link that expires in 30 minutes. Resetting a password revokes the account's existing sessions and preserves study data.
+
+The production build, type checks, 20 API tests, and six Chromium scenarios passed. API checks covered generic reset replies, link replacement and expiry, concurrent attempts, and session revocation. An additional Chromium run at 320px used a local SMTP capture server to open an actual reset email and verify the new password, blocked link reuse, and retained classroom.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

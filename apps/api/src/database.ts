@@ -28,6 +28,11 @@ export function openDatabase(path: string) {
       account_id TEXT NOT NULL REFERENCES accounts(id),
       expires_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS password_resets (
+      account_id TEXT PRIMARY KEY REFERENCES accounts(id),
+      token_hash TEXT NOT NULL UNIQUE,
+      expires_at INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS auth_limits (
       key TEXT PRIMARY KEY,
       attempts INTEGER NOT NULL,
