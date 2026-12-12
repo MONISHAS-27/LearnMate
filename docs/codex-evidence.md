@@ -108,6 +108,12 @@ The user asked how to connect Meta Muse Ember 1.1. LearnMate accepts a server-si
 
 Type checks, the production build, 29 API tests, and seven Chromium scenarios passed. The API tests verified the free route for both generation flows, built-in plans for rate limits, and the absence of partial custom classrooms after provider failure. A production Chromium check used a local OpenRouter API test server to create a course, reopen its saved plan, and pass its quiz. The Cloud network blocked access to OpenRouter, so the live model was not exercised.
 
+## Full course roadmaps and lesson sequence on December 12, 2026
+
+The user asked for a full custom course, ordered lesson unlocking, visible lesson titles, and an ECharts flowchart. Custom generation now requests a 12-lesson path in four modules, with measurable outcomes and a capstone. The full plan allocates one daily session to each lesson. The roadmap shows every title, while the API withholds locked lesson material and rejects out-of-order completion. Existing three-lesson custom courses can be expanded in place, preserving their original lessons, completions, and quiz history. The expanded final quiz unlocks after all lessons are complete. [Course-generation prompt](../apps/api/src/custom-course.ts) · [ECharts flowchart](../apps/web/src/course-flowchart.tsx)
+
+The production build, type checks, 30 API tests, and seven Chromium scenarios passed. A separate production Chromium run with a simulated Piano course checked the 12-session flowchart, click navigation, responsive layout at 320px and 1440px, and direct-link locking before and after completion. The AI generation tests used simulated responses.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

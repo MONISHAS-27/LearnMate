@@ -203,8 +203,13 @@ textarea { min-height: 80px; resize: vertical; }
 .classroom-status { margin-bottom: 12px; color: var(--green); }
 .classroom-grid { margin-top: 0; }
 .roadmap-list { display: grid; gap: 8px; }
-.roadmap-list a { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 11px; align-items: center; border: 1px solid var(--line); border-radius: 9px; padding: 8px; overflow-wrap: anywhere; }
+.roadmap-list :is(a, .roadmap-locked) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 11px; align-items: center; border: 1px solid var(--line); border-radius: 9px; padding: 8px; overflow-wrap: anywhere; }
 .roadmap-list a:hover { background: #f2f8f3; }
+.roadmap-locked { color: var(--muted); background: #f7f9f8; }
+.roadmap-module + .roadmap-module { margin-top: 20px; }
+.roadmap-module > p { margin: 3px 0 9px; font-size: 13px; }
+.classroom-plan-column { min-width: 0; display: grid; gap: 16px; }
+.course-flowchart { width: 100%; }
 .roadmap-list small { display: block; color: var(--muted); }
 .roadmap-step { display: grid; width: 31px; height: 31px; place-items: center; border-radius: 8px; background: #eef1ee; color: var(--muted); font-weight: 700; }
 .roadmap-step.done { background: #e4f4e8; color: var(--green); }

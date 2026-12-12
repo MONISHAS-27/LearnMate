@@ -63,7 +63,7 @@ export function serverAI(env: NodeJS.ProcessEnv = process.env): StudyAI | undefi
           signal: AbortSignal.timeout(timeoutMs),
           body: JSON.stringify({
             model, stream: false, format,
-            options: { temperature: 0, num_predict: maxTokens },
+            options: { temperature: 0, num_predict: maxTokens, ...(maxTokens > 4000 && { num_ctx: 8192 }) },
             messages: [
               { role: 'system', content: instructions },
               { role: 'user', content: JSON.stringify(input) },

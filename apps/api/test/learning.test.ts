@@ -50,11 +50,18 @@ describe('curriculum and learning API', () => {
     expect(subjects.flatMap(({ lessons }) => lessons)).toHaveLength(30);
     const { id, cookie } = await createPython(server);
     const detail = await server.get(`/api/classrooms/${id}`).set('Cookie', cookie).expect(200);
-    for (const lesson of detail.body.lessons) {
-      expect(lesson.question).toHaveProperty('choices');
-      expect(lesson.question).not.toHaveProperty('answer');
-      expect(lesson.question).not.toHaveProperty('explanation');
-    }
+    expect(detail.body.lessons[0]).toMatchObject({ id: 'python-1', locked: false, explanation: expect.any(String) });
+    expect(detail.body.lessons[1]).toEqual({ id: 'python-2', title: 'Conditions and loops', locked: true });
+    expect(detail.body.quiz.map(({ question }: { question: object }) => Object.keys(question).sort()))
+      .toEqual(Array.from({ length: 3 }, () => ['choices', 'text']));
+    const classroom = `/api/classrooms/${id}`;
+    const complete = (number: number) => server.put(`${classroom}/lessons/python-${number}/completion`)
+      .set('Cookie', cookie).send({});
+    await complete(2).expect(409);
+    await complete(1).expect(200);
+    const updated = await server.get(classroom).set('Cookie', cookie).expect(200);
+    expect(updated.body.lessons[1]).toMatchObject({ locked: false, explanation: expect.any(String) });
+    expect(updated.body.lessons[2]).toMatchObject({ locked: true });
   });
 
   it('can open, complete lessons, and pass a quiz in every starter subject', async () => {
@@ -307,7 +314,7 @@ function plannerSteps(input: PlanInput, lessonId = input.focusId, minutes = 10) 
 }
 
 const customInput = { title: 'Digital photography', goal: 'Learn to photograph moving subjects', dailyMinutes: 15 };
-const customOutline = {
+const legacyOutline = {
   description: 'Learn how exposure, motion, and practice influence your photographs.',
   lessons: [
     {
@@ -333,6 +340,24 @@ const customOutline = {
     },
   ],
   firstSession: ['Read the aperture explanation.', 'Compare photos at two apertures.', 'Recall which aperture lets in more light.'],
+};
+const modules = [
+  { title: 'Camera foundations', outcome: 'Control basic exposure.', lessons: legacyOutline.lessons.map(({ question, ...lesson }) => lesson) },
+  ...[
+    { title: 'Core techniques', lessonTitles: ['Tracking focus', 'Panning', 'Timing a burst'] },
+    { title: 'Field practice', lessonTitles: ['Reading light', 'Composing motion', 'Choosing a viewpoint'] },
+    { title: 'Independent photo series', lessonTitles: ['Planning a shoot', 'Editing the series', 'Presenting the portfolio'] },
+  ].map(({ title, lessonTitles }) => ({
+    title, outcome: `Apply ${title.toLowerCase()} to a moving subject.`,
+    lessons: lessonTitles.map((lessonTitle) => ({
+      title: lessonTitle, explanation: `Learn how ${lessonTitle.toLowerCase()} changes the result.`,
+      example: 'Compare two frames of the same moving subject.', practice: 'Capture and compare two photos.',
+    })),
+  })),
+];
+const customOutline = {
+  description: legacyOutline.description, modules, firstSession: legacyOutline.firstSession,
+  quiz: legacyOutline.lessons.map(({ question }, index) => ({ ...question, lessonNumber: [1, 2, 3][index] })),
 };
 
 describe('OpenRouter Muse Ember', () => {
@@ -397,6 +422,47 @@ describe('OpenRouter Muse Ember', () => {
 });
 
 describe('custom subjects', () => {
+  it('expands a legacy course in place and preserves its original lessons and history', async () => {
+    temp = mkdtempSync(join(tmpdir(), 'learnmate-expand-'));
+    const path = join(temp, 'learnmate.sqlite');
+    const generate = vi.fn(async () => ({ ...customOutline, modules: customOutline.modules.slice(1) }));
+    const server = await start(undefined, path, undefined, { provider: 'openrouter', generate });
+    const cookie = await signUp(server);
+    const other = await signUp(server, undefined, 'other@example.test');
+    const id = 'legacy-classroom';
+    const db = new DatabaseSync(path);
+    try {
+      const owner = db.prepare('SELECT session_id FROM accounts WHERE email = ?').get('learner@example.test')!.session_id;
+      db.prepare('INSERT INTO classrooms (id, session_id, subject_id, goal, daily_minutes, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(id, owner, id, customInput.goal, 15, '2026-12-11T10:00:00Z');
+      db.prepare('INSERT INTO custom_subjects (classroom_id, session_id, topic_key, payload) VALUES (?, ?, ?, ?)')
+        .run(id, owner, 'digital photography', JSON.stringify({
+          id, title: customInput.title, category: 'Custom subjects', description: legacyOutline.description, source: null,
+          lessons: legacyOutline.lessons.map((lesson, index) => ({ id: `lesson-${index + 1}`, ...lesson })),
+        }));
+    } finally {
+      db.close();
+    }
+    const url = '/api/classrooms/' + id;
+    const complete = (number: number) => server.put(url + `/lessons/lesson-${number}/completion`).set('Cookie', cookie).send({});
+    const quiz = () => server.post(url + '/quiz-attempts').set('Cookie', cookie).send({ answers: [1, 2, 0] });
+    await complete(1).expect(200);
+    await quiz().expect(200);
+    await server.post(url + '/expand').set('Cookie', other).send({}).expect(404);
+    const expanded = await server.post(url + '/expand').set('Cookie', cookie).send({}).expect(200);
+    expect(expanded.body).toMatchObject({
+      id, completedIds: ['lesson-1'], nextLessonId: 'lesson-2', totalLessons: 12, bestScore: 3, quizLocked: true,
+    });
+    expect(expanded.body.lessons[0]).toMatchObject({ title: legacyOutline.lessons[0].title, explanation: legacyOutline.lessons[0].explanation });
+    expect(expanded.body.lessons[3]).toEqual({ id: 'lesson-4', title: 'Tracking focus', locked: true });
+    for (let lesson = 2; lesson <= 12; lesson++) await complete(lesson).expect(200);
+    expect((await server.get(url).set('Cookie', cookie).expect(200)).body).toMatchObject({ bestScore: 3, isComplete: false });
+    await quiz().expect(200);
+    expect((await server.get(url).set('Cookie', cookie).expect(200)).body.isComplete).toBe(true);
+    await server.post(url + '/expand').set('Cookie', cookie).send({}).expect(200);
+    expect(generate).toHaveBeenCalledOnce();
+  });
+
   it('creates a private classroom with a saved plan, avoids duplicates, and keeps progress across a restart', async () => {
     temp = mkdtempSync(join(tmpdir(), 'learnmate-custom-'));
     const path = join(temp, 'learnmate.sqlite');
@@ -410,10 +476,11 @@ describe('custom subjects', () => {
     const url = '/api/classrooms/' + course.id;
     expect(course).toMatchObject({
       subject: { title: customInput.title, category: 'Custom subjects' }, source: null,
-      totalLessons: 3, nextLessonId: 'lesson-1', plan: { source: 'ai' },
+      totalLessons: 12, nextLessonId: 'lesson-1', plan: { source: 'ai' }, quizLocked: true, quiz: [],
     });
-    expect(course.lessons.map(({ question }: { question: object }) => Object.keys(question).sort()))
-      .toEqual(Array.from({ length: 3 }, () => ['choices', 'text']));
+    expect(course.modules).toHaveLength(4);
+    expect(course.lessons.at(-1)).toEqual({ id: 'lesson-12', title: 'Presenting the portfolio', locked: true });
+    await server.put(url + '/lessons/lesson-12/completion').set('Cookie', cookie).send({}).expect(409);
     expect(course.plan.steps).toEqual(customOutline.firstSession.map((task) => ({ task, lessonId: 'lesson-1', minutes: 5 })));
     expect(generate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: 'custom_course', input: customInput }));
     const { body: duplicate } = await server.post('/api/classrooms/custom').set('Cookie', cookie)
@@ -432,9 +499,17 @@ describe('custom subjects', () => {
     await restarted.put(url + '/lessons/lesson-1/completion').set('Cookie', cookie).send({}).expect(200);
     expect((await restarted.post(url + '/study-plan').set('Cookie', cookie).send({}).expect(200)).body)
       .toMatchObject({ source: 'built-in', steps: [{ lessonId: 'lesson-2' }, { lessonId: 'lesson-2' }, { lessonId: 'lesson-2' }] });
-    expect((await restarted.post(url + '/quiz-attempts').set('Cookie', cookie).send({ answers: [1, 2, 0] }).expect(200)).body.score).toBe(3);
+    const quiz = () => restarted.post(url + '/quiz-attempts').set('Cookie', cookie).send({ answers: [1, 2, 0] });
+    await quiz().expect(409);
+    for (let lesson = 2; lesson <= 12; lesson++) {
+      await restarted.put(url + `/lessons/lesson-${lesson}/completion`).set('Cookie', cookie).send({}).expect(200);
+    }
+    const finished = await restarted.get(url).set('Cookie', cookie).expect(200);
+    expect(finished.body.quizLocked).toBe(false);
+    expect(finished.body.quiz[0].question).toEqual({ text: legacyOutline.lessons[0].question.text, choices: legacyOutline.lessons[0].question.choices });
+    expect((await quiz().expect(200)).body.score).toBe(3);
     const dashboard = await restarted.get('/api/dashboard').set('Cookie', cookie).expect(200);
-    expect(dashboard.body.classrooms).toMatchObject([{ id: course.id, completedIds: ['lesson-1'], bestScore: 3 }]);
+    expect(dashboard.body.classrooms).toMatchObject([{ id: course.id, bestScore: 3, isComplete: true }]);
   });
 
   it('leaves no partial classroom after invalid generation and accepts a retry', async () => {
@@ -505,7 +580,7 @@ describe('study planner', () => {
       expect(JSON.parse(String(init.body))).toMatchObject({
         model: 'qwen2.5:1.5b', stream: false,
         format: { properties: { steps: { minItems: 3, maxItems: 3, items: {
-          properties: { lessonId: { enum: ['python-1', 'python-2', 'python-3'] }, minutes: { enum: [10] } },
+          properties: { lessonId: { enum: ['python-1'] }, minutes: { enum: [10] } },
         } } } },
       });
     } finally {

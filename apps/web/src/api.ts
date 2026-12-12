@@ -16,14 +16,14 @@ export interface Classroom {
   nextLessonId: string | null;
   isComplete: boolean;
 }
-export interface Lesson {
+interface LessonTitle {
   id: string;
   title: string;
-  explanation: string;
-  example: string;
-  practice: string;
-  question: { text: string; choices: string[] };
 }
+export type Lesson = LessonTitle & ({ locked: true } | {
+  locked: false; explanation: string; example: string; practice: string;
+});
+export interface CourseModule { title: string; outcome: string; lessonIds: string[] }
 export interface StudyPlan {
   source: 'ai' | 'built-in';
   steps: { lessonId: string; task: string; minutes: number }[];
@@ -31,6 +31,9 @@ export interface StudyPlan {
 export interface Detail extends Classroom {
   source: { label: string; url: string } | null;
   lessons: Lesson[];
+  modules: CourseModule[] | null;
+  quizLocked: boolean;
+  quiz: { lessonId: string; title: string; question: { text: string; choices: string[] } }[];
   plan: StudyPlan | null;
 }
 export interface QuizResult {

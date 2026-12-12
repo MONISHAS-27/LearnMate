@@ -23,6 +23,15 @@ const classroomSelect = `
 `;
 export const PASS_SCORE = 2;
 
+function lessonUnlocked(id: string, progress: { nextLessonId: string | null; completedIds: string[] }) {
+  return id === progress.nextLessonId || progress.completedIds.includes(id);
+}
+
+function quizQuestions(subject: Subject) {
+  return (subject.source === null ? subject.quiz : undefined) ??
+    subject.lessons.flatMap(({ id, question }) => question ? [{ lessonId: id, question }] : []);
+}
+
 export class Learning {
   constructor(private db: DatabaseSync, private planner?: Planner, private clock = () => new Date(), private ai?: StudyAI) {}
 
@@ -71,16 +80,8 @@ export class Learning {
     const lookup = this.db.prepare('SELECT classroom_id FROM custom_subjects WHERE session_id = ? AND topic_key = ?');
     const existing = lookup.get(sessionId, key)?.classroom_id;
     if (typeof existing === 'string') return this.detail(sessionId, existing);
-    if (!this.ai) throw new ServiceUnavailableException('An AI provider must be configured on the LearnMate server to create a custom subject.');
-    this.reserveGeneration(sessionId);
-
     const id = randomUUID();
-    let generated: Awaited<ReturnType<typeof generateCustomCourse>>;
-    try {
-      generated = await generateCustomCourse(this.ai, id, input);
-    } catch {
-      throw new ServiceUnavailableException('The AI could not create this subject. Check that the AI service is running and try again shortly.');
-    }
+    const generated = await this.buildCourse(sessionId, id, input);
 
     this.db.exec('BEGIN IMMEDIATE');
     let classroomId: string = id;
@@ -100,6 +101,36 @@ export class Learning {
       throw error;
     }
     return this.detail(sessionId, classroomId);
+  }
+
+  private async buildCourse(sessionId: string, id: string, input: CustomCourseInput, existing?: CustomSubject) {
+    if (!this.ai) throw new ServiceUnavailableException('An AI provider must be configured on the LearnMate server to create a custom subject.');
+    this.reserveGeneration(sessionId);
+    try {
+      return await generateCustomCourse(this.ai, id, input, existing);
+    } catch {
+      throw new ServiceUnavailableException('The AI could not generate this course. Check that the AI service is running and try again shortly.');
+    }
+  }
+
+  async expandCustom(sessionId: string, id: string) {
+    const row = this.activeClassroom(sessionId, id);
+    const subject = this.subject(row);
+    if (subject.source !== null) throw new BadRequestException('Only custom subjects can be expanded.');
+    if (subject.modules) return this.detail(sessionId, id);
+    const expanded = await this.buildCourse(sessionId, subject.id, {
+      title: subject.title, goal: row.goal, dailyMinutes: row.daily_minutes,
+    }, subject);
+    const current = this.activeClassroom(sessionId, id);
+    if (current.goal !== row.goal || current.daily_minutes !== row.daily_minutes) {
+      throw new ConflictException('Your study settings changed. Expand the course again to use the new settings.');
+    }
+    this.db.prepare(`
+      UPDATE custom_subjects SET payload = json_set(?, '$.quizAfterAttemptId',
+        (SELECT COALESCE(MAX(id), 0) FROM quiz_attempts WHERE classroom_id = ?))
+      WHERE classroom_id = ? AND session_id = ? AND json_type(payload, '$.modules') IS NULL
+    `).run(JSON.stringify(expanded.subject), id, id, sessionId);
+    return this.detail(sessionId, id);
   }
 
   list(sessionId: string) {
@@ -122,14 +153,18 @@ export class Learning {
   summary(row: ClassroomRow, subject = this.subject(row)) {
     const completed = this.db.prepare('SELECT lesson_id FROM completions WHERE classroom_id = ?').all(row.id);
     const completedIds = completed.map(({ lesson_id }) => String(lesson_id));
-    const score = this.db.prepare('SELECT MAX(score) AS best FROM quiz_attempts WHERE classroom_id = ?').get(row.id);
+    const cutoff = subject.source === null ? subject.quizAfterAttemptId ?? 0 : 0;
+    const score = this.db.prepare(`
+      SELECT MAX(score) AS best, MAX(CASE WHEN id > ? THEN score END) AS currentBest
+      FROM quiz_attempts WHERE classroom_id = ?
+    `).get(cutoff, row.id);
     const bestScore = typeof score?.best === 'number' ? score.best : null;
     const nextLessonId = subject.lessons.find(({ id }) => !completedIds.includes(id))?.id ?? null;
     return {
       id: row.id, subject: subjectSummary(subject), goal: row.goal, dailyMinutes: row.daily_minutes,
       archived: Boolean(row.archived),
       completedIds, totalLessons: subject.lessons.length, bestScore, nextLessonId,
-      isComplete: nextLessonId === null && bestScore !== null && bestScore >= PASS_SCORE,
+      isComplete: nextLessonId === null && typeof score?.currentBest === 'number' && score.currentBest >= PASS_SCORE,
     };
   }
 
@@ -157,31 +192,47 @@ export class Learning {
     const saved = this.db.prepare('SELECT payload FROM study_plans WHERE classroom_id = ?').get(id);
     const plan = typeof saved?.payload === 'string' ? JSON.parse(saved.payload) as StudyPlan : null;
     const focusId = summary.nextLessonId ?? subject.lessons[0].id;
+    const modules = subject.source === null ? subject.modules ?? null : null;
+    const quizLocked = Boolean(modules && summary.nextLessonId);
     return {
       ...summary,
       source: subject.source,
-      lessons: subject.lessons.map(({ question, ...lesson }) => ({
-        ...lesson, question: { text: question.text, choices: question.choices },
+      modules,
+      lessons: subject.lessons.map(({ question, ...lesson }) => lessonUnlocked(lesson.id, summary)
+        ? { ...lesson, locked: false as const, question: question && { text: question.text, choices: question.choices } }
+        : { id: lesson.id, title: lesson.title, locked: true as const }),
+      quizLocked,
+      quiz: quizLocked ? [] : quizQuestions(subject).map(({ lessonId, question }) => ({
+        lessonId, title: subject.lessons.find(({ id: lesson }) => lesson === lessonId)!.title,
+        question: { text: question.text, choices: question.choices },
       })),
-      plan: plan?.steps[0]?.lessonId === focusId ? plan : null,
+      plan: plan?.steps[0]?.lessonId === focusId && plan.steps.every(({ lessonId }) => lessonUnlocked(lessonId, summary)) ? plan : null,
     };
   }
 
   complete(sessionId: string, id: string, lessonId: string) {
     const row = this.activeClassroom(sessionId, id);
-    if (!this.subject(row).lessons.some((lesson) => lesson.id === lessonId)) {
+    const subject = this.subject(row);
+    if (!subject.lessons.some((lesson) => lesson.id === lessonId)) {
       throw new NotFoundException('Lesson not found.');
+    }
+    if (!lessonUnlocked(lessonId, this.summary(row, subject))) {
+      throw new ConflictException('Finish the previous lessons to unlock this lesson.');
     }
     this.db.prepare(`
       INSERT INTO completions (classroom_id, lesson_id, completed_at) VALUES (?, ?, ?)
       ON CONFLICT(classroom_id, lesson_id) DO NOTHING
     `).run(id, lessonId, this.clock().toISOString());
-    return this.summary(row);
+    return this.summary(row, subject);
   }
 
   submitQuiz(sessionId: string, id: string, answers: number[]) {
     const row = this.activeClassroom(sessionId, id);
-    const feedback = this.subject(row).lessons.map(({ question }, index) => ({
+    const subject = this.subject(row);
+    if (subject.source === null && subject.modules && this.summary(row, subject).nextLessonId) {
+      throw new ConflictException('Complete all lessons to unlock the final quiz.');
+    }
+    const feedback = quizQuestions(subject).map(({ question }, index) => ({
       correct: answers[index] === question.answer,
       correctChoice: question.choices[question.answer],
       explanation: question.explanation,
@@ -196,7 +247,8 @@ export class Learning {
     summary: ReturnType<Learning['summary']>): PlanInput {
     return {
       subject: summary.subject.title, goal: summary.goal, dailyMinutes: summary.dailyMinutes,
-      lessons: lessons.map(({ id, title, practice }) => ({ id, title, practice, completed: summary.completedIds.includes(id) })),
+      lessons: lessons.filter(({ id }) => lessonUnlocked(id, summary))
+        .map(({ id, title, practice }) => ({ id, title, practice, completed: summary.completedIds.includes(id) })),
       focusId: summary.nextLessonId ?? lessons[0].id, quizReview: summary.nextLessonId === null,
     };
   }
@@ -204,7 +256,7 @@ export class Learning {
   async reminderPlan(sessionId: string, id: string) {
     const classroom = this.detail(sessionId, id);
     if (classroom.archived || classroom.isComplete) return;
-    const plan = classroom.plan ?? await makePlan(this.planInput(classroom.lessons, classroom));
+    const plan = classroom.plan ?? await makePlan(this.planInput(classroom.lessons.filter((lesson) => lesson.locked === false), classroom));
     return { subject: classroom.subject.title, goal: classroom.goal, steps: plan.steps };
   }
 
@@ -233,9 +285,9 @@ export class Learning {
     if (this.planner) this.reserveGeneration(sessionId);
     const plan = await makePlan(this.planInput(subject.lessons, summary), this.planner);
     const current = this.activeClassroom(sessionId, id);
-    const progress = this.summary(current, subject);
+    const progress = this.summary(current);
     if (current.goal !== row.goal || current.daily_minutes !== row.daily_minutes ||
-      progress.completedIds.length !== summary.completedIds.length || progress.isComplete) {
+      progress.completedIds.length !== summary.completedIds.length || progress.totalLessons !== summary.totalLessons || progress.isComplete) {
       throw new ConflictException('This classroom changed. Generate a new study plan.');
     }
     this.savePlan(id, plan);

@@ -19,7 +19,16 @@ const subjectSchema = z.object({
 export const subjects = z.array(subjectSchema).length(10)
   .refine((items) => new Set(items.map(({ id }) => id)).size === items.length).parse(content);
 type CatalogSubject = z.infer<typeof subjectSchema>;
-export type CustomSubject = Omit<CatalogSubject, 'source'> & { source: null };
+export type CourseQuestion = z.infer<typeof questionSchema>;
+export type CourseLesson = Omit<z.infer<typeof lessonSchema>, 'question'> & { question?: CourseQuestion };
+export interface CourseModule { title: string; outcome: string; lessonIds: string[] }
+export type CustomSubject = Omit<CatalogSubject, 'source' | 'lessons'> & {
+  source: null;
+  lessons: CourseLesson[];
+  modules?: CourseModule[];
+  quiz?: { lessonId: string; question: CourseQuestion }[];
+  quizAfterAttemptId?: number;
+};
 export type Subject = CatalogSubject | CustomSubject;
 
 export function subjectSummary({ id, title, category, description }: Subject) {

@@ -101,6 +101,13 @@ class LearningController {
     return this.learning.createCustom(account.session_id, validate(customClassroomInput, body));
   }
 
+  @Post('classrooms/:id/expand')
+  @HttpCode(200)
+  expandCustom(@Req() req: Request, @Param('id') id: string) {
+    const account = this.accounts.require(requestCookie(req, AUTH_COOKIE));
+    return this.learning.expandCustom(account.session_id, id);
+  }
+
   @Get('classrooms/:id')
   detail(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Param('id') id: string) {
     return this.learning.detail(this.session(req, res), id);

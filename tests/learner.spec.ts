@@ -32,6 +32,13 @@ test('studies Python and sees persisted activity on the dashboard', async ({ pag
   await page.getByRole('button', { name: 'Start Python' }).click();
   await page.getByLabel('What do you want to learn?').fill('Write a short automation script');
   await page.getByRole('button', { name: 'Create classroom' }).click();
+  const course = page.getByRole('region', { name: 'Complete study plan' });
+  await expect(course.locator('svg text').filter({ hasText: 'Day 2' })).toContainText('Locked');
+  const classroomUrl = page.url();
+  await page.goto(classroomUrl + '/lessons/python-2');
+  await expect(page.getByText('Finish the previous lessons to unlock this lesson.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Worked example' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Python roadmap' }).click();
   await page.getByRole('button', { name: 'Generate study plan' }).click();
   await expect(page.getByText('Built-in plan', { exact: true })).toBeVisible();
   await page.getByRole('link', { name: /Variables and types/ }).click();
