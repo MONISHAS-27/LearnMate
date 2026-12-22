@@ -28,6 +28,7 @@ const customClassroomInput = settingsInput.extend({
   title: z.string().trim().min(1).max(80).refine((title) => /[\p{L}\p{N}]/u.test(title))
     .transform((title) => title.replace(/\s+/g, ' ')),
 });
+const lessonBatchInput = z.object({ lessonId: z.string().min(1).max(80) });
 const archiveInput = z.object({ archived: z.boolean() });
 const choice = z.number().int().min(0).max(2);
 const quizInput = z.object({ answers: z.tuple([choice, choice, choice]) });
@@ -38,7 +39,9 @@ const diaryNoteInput = z.object({ note: z.string().max(4000).refine((note) => no
 const emailInput = z.string().trim().toLowerCase().pipe(z.email().max(254));
 const credentialsInput = z.object({ email: emailInput, password: z.string().min(1).max(128) });
 const newPasswordInput = z.string().min(8).max(128);
-const signupInput = credentialsInput.extend({ password: newPasswordInput });
+const displayNameInput = z.string().trim().min(1).max(80).regex(/^[^\p{Cc}\p{Zl}\p{Zp}]+$/u);
+const profileInput = z.object({ displayName: displayNameInput });
+const signupInput = credentialsInput.extend({ password: newPasswordInput, displayName: displayNameInput.optional() });
 const verificationInput = z.object({ token: z.string().regex(tokenPattern) });
 const resetRequestInput = z.object({ email: emailInput });
 const resetPasswordInput = verificationInput.extend({ password: newPasswordInput });
@@ -106,6 +109,20 @@ class LearningController {
   expandCustom(@Req() req: Request, @Param('id') id: string) {
     const account = this.accounts.require(requestCookie(req, AUTH_COOKIE));
     return this.learning.expandCustom(account.session_id, id);
+  }
+
+  @Post('classrooms/:id/lesson-batches')
+  @HttpCode(200)
+  unlockBatch(@Req() req: Request, @Param('id') id: string, @Body() body: unknown) {
+    const account = this.accounts.require(requestCookie(req, AUTH_COOKIE));
+    return this.learning.unlockBatch(account.session_id, id, validate(lessonBatchInput, body).lessonId);
+  }
+
+  @Post('classrooms/:id/final-quiz')
+  @HttpCode(200)
+  prepareFinalQuiz(@Req() req: Request, @Param('id') id: string) {
+    const account = this.accounts.require(requestCookie(req, AUTH_COOKIE));
+    return this.learning.prepareFinalQuiz(account.session_id, id);
   }
 
   @Get('classrooms/:id')
@@ -179,6 +196,12 @@ class AccountController {
   @Get('auth/me')
   me(@Req() req: Request) {
     return this.accounts.status(this.accounts.current(requestCookie(req, AUTH_COOKIE)));
+  }
+
+  @Put('auth/profile')
+  updateProfile(@Req() req: Request, @Body() body: unknown) {
+    const account = this.accounts.require(requestCookie(req, AUTH_COOKIE));
+    return this.accounts.updateDisplayName(account, validate(profileInput, body).displayName);
   }
 
   @Post('auth/signup')

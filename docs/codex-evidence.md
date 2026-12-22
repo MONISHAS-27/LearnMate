@@ -126,6 +126,18 @@ The user reported HTTP 410 during custom-course creation and shared NVIDIA Build
 
 The production build, type checks, 35 API tests, and seven Chromium scenarios passed. Tests verified the new model ID, an explicit override, and an HTTP 410 response that leaves no partial classroom. A production browser run completed both custom-course drafts using the new ID with a simulated NVIDIA API. Cloud network access to the live NVIDIA endpoint was unavailable.
 
+## Display names in navigation
+
+The user asked to show the signed-in user's name in the top navigation. The account link now uses the saved display name. Learners can enter a name at sign-up or edit it on the account page. If the account has no saved name, the link shows the part of the email address before `@`.
+
+The account tests checked that an existing database and session still work after the schema update and that saving a name requires sign-in. Chromium checked the name at sign-up, after editing, and after signing back in and reloading. An 80-character name fit in the header at 11 viewport widths from 320px to 1440px. The change was made on top of `8da62b4`.
+
+## Progressive custom courses
+
+The user asked to remove the three-minute course deadline, show the full set of topic and subtopic headings in a connected flowchart, and generate lesson content five at a time. The roadmap prompt chooses the scope from the subject and goal, and the server validates the parent references and heading order. Separate prompts write the requested lesson batch and three quiz questions drawn from different stages. [Course prompts and schemas](../apps/api/src/custom-course.ts) · [Flowchart](../apps/web/src/topic-flowchart.tsx)
+
+The API tests exercised a 22-topic course through the final quiz, checked that retries preserve completed lessons, and verified an existing classroom could expand without losing its original lessons or quiz history. Chromium created a 23-topic painting roadmap and studied all five batches, including a three-lesson final batch. A simulated NVIDIA HTTP 504 reproduced the failed unlock and verified that the browser could retry and continue with its saved progress. The diagram fit within the page at widths from 320px to 1440px. The verification used a simulated NVIDIA API. The change was made on top of `8da62b4`.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

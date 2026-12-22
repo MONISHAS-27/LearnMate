@@ -14,6 +14,7 @@ export interface Classroom {
   totalLessons: number;
   bestScore: number | null;
   nextLessonId: string | null;
+  nextBatchReady: boolean;
   isComplete: boolean;
 }
 interface LessonTitle {
@@ -24,6 +25,7 @@ export type Lesson = LessonTitle & ({ locked: true } | {
   locked: false; explanation: string; example: string; practice: string;
 });
 export interface CourseModule { title: string; outcome: string; lessonIds: string[] }
+export interface CourseTopic { id: string; title: string; parentId: string | null }
 export interface StudyPlan {
   source: 'ai' | 'built-in';
   steps: { lessonId: string; task: string; minutes: number }[];
@@ -32,6 +34,9 @@ export interface Detail extends Classroom {
   source: { label: string; url: string } | null;
   lessons: Lesson[];
   modules: CourseModule[] | null;
+  roadmap: CourseTopic[] | null;
+  batchStart: number;
+  nextBatchSize: number;
   quizLocked: boolean;
   quiz: { lessonId: string; title: string; question: { text: string; choices: string[] } }[];
   plan: StudyPlan | null;

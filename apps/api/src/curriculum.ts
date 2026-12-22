@@ -22,10 +22,13 @@ type CatalogSubject = z.infer<typeof subjectSchema>;
 export type CourseQuestion = z.infer<typeof questionSchema>;
 export type CourseLesson = Omit<z.infer<typeof lessonSchema>, 'question'> & { question?: CourseQuestion };
 export interface CourseModule { title: string; outcome: string; lessonIds: string[] }
+export interface CourseTopic { id: string; title: string; parentId: string | null }
 export type CustomSubject = Omit<CatalogSubject, 'source' | 'lessons'> & {
   source: null;
   lessons: CourseLesson[];
   modules?: CourseModule[];
+  roadmap?: CourseTopic[];
+  batchStart?: number;
   quiz?: { lessonId: string; question: CourseQuestion }[];
   quizAfterAttemptId?: number;
 };

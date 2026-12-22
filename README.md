@@ -29,9 +29,9 @@ To develop with live reload, run `npm run dev` from the project root. This start
 
 Use **Search courses** and the category filters in the catalog. In a classroom, **Edit settings** changes the goal or daily study time while keeping completed lessons and quiz scores. Changes to those settings or lesson progress clear the saved plan so you can generate one for your next session.
 
-For topics outside the catalog, sign in and open **Courses → Add custom subject**. Enter your goal and daily study time, then select **Generate classroom**. A configured AI provider creates 12 lessons across four modules, three final quiz questions, and your first study session. Each module has a learning outcome, and each lesson includes an explanation, worked example, and practice exercise. The **Complete study plan** flowchart shows one session per lesson. Saved classrooms are searchable in **Custom subjects**.
+For topics outside the catalog, sign in and open **Courses → Add custom subject**. Enter your goal and daily study time, then select **Generate classroom**. The AI provider creates a roadmap sized to the subject and writes the first five lessons. The **Topic flowchart** shows all headings, with arrows from each topic to its subtopics. Each generated lesson includes an explanation, a worked example, and a practice exercise. Saved classrooms are searchable in **Custom subjects**.
 
-Lesson names are visible from the start. Mark the current lesson complete to unlock the next one. An expanded custom course unlocks its final quiz after the last lesson. Open an older custom classroom and select **Expand to full course** to build on its first three lessons. Its original lessons, completions, and quiz history stay in your account.
+Mark each lesson complete to open the next one. When you finish the current batch, select **Unlock next 5 lessons** to generate the next batch, or all remaining lessons if fewer than five are left. After the final lesson, open the quiz page and select **Generate final quiz**. Older custom classrooms can use **Expand roadmap** to add topics while keeping the original lessons, progress, and quiz scores.
 
 When AI is unavailable, you can open saved classrooms and generate built-in study plans for their lessons.
 
