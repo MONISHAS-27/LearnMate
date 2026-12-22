@@ -85,7 +85,7 @@ class LearningController {
 
   @Get('subjects')
   subjects() {
-    return subjects.map(subjectSummary);
+    return subjects.map((subject) => ({ ...subjectSummary(subject), aiAvailable: this.learning.aiAvailable }));
   }
 
   @Get('classrooms')
@@ -96,6 +96,15 @@ class LearningController {
   @Post('classrooms')
   create(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Body() body: unknown) {
     return this.learning.create(this.session(req, res), validate(classroomInput, body));
+  }
+
+  @Post('classrooms/catalog')
+  startCatalogClassroom(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Body() body: unknown) {
+    const input = validate(classroomInput, body);
+    const sessionId = this.learning.aiAvailable
+      ? this.accounts.require(requestCookie(req, AUTH_COOKIE)).session_id
+      : this.session(req, res);
+    return this.learning.startCatalogClassroom(sessionId, input);
   }
 
   @Post('classrooms/custom')
@@ -130,6 +139,13 @@ class LearningController {
   unlockBatch(@Req() req: Request, @Param('id') id: string, @Body() body: unknown) {
     const account = this.accounts.require(requestCookie(req, AUTH_COOKIE));
     return this.learning.unlockBatch(account.session_id, id, validate(lessonBatchInput, body).lessonId);
+  }
+
+  @Post('classrooms/:id/lessons/:lessonId/prepare-next')
+  @HttpCode(204)
+  prepareNextLesson(@Req() req: Request, @Param('id') id: string, @Param('lessonId') lessonId: string) {
+    const account = this.accounts.require(requestCookie(req, AUTH_COOKIE));
+    this.learning.prepareNextLesson(account.session_id, id, lessonId);
   }
 
   @Post('classrooms/:id/lessons/:lessonId/improve')

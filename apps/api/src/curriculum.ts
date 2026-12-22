@@ -31,6 +31,7 @@ export interface CourseModule { title: string; outcome: string; lessonIds: strin
 export interface CourseTopic { id: string; title: string; parentId: string | null; sections?: string[] }
 export type CustomSubject = Omit<CatalogSubject, 'source' | 'lessons'> & {
   source: null;
+  catalogSubjectId?: string;
   lessons: CourseLesson[];
   modules?: CourseModule[];
   roadmap?: CourseTopic[];

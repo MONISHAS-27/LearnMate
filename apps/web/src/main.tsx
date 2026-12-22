@@ -68,7 +68,7 @@ function ClassroomCard({ classroom }: { classroom: Classroom }) {
   const review = classroom.archived || classroom.isComplete;
   const next = review || classroom.nextBatchReady ? href : classroom.nextLessonId ? `${href}/lessons/${classroom.nextLessonId}` : `${href}/quiz`;
   return <article className="panel classroom-card">
-    <CourseIcon id={classroom.subject.id} />
+    <CourseIcon id={classroom.catalogSubjectId ?? classroom.subject.id} />
     <div className="classroom-info"><Link to={href} className="title-link">{classroom.subject.title}</Link><p>{progress} of {classroom.totalLessons} lessons{classroom.bestScore !== null && ` · Quiz ${classroom.bestScore}/3`}</p>
       <progress aria-label={`${classroom.subject.title} lessons completed`} value={progress} max={classroom.totalLessons} /></div>
     <Link className="button secondary" to={next}>{review ? 'Review' : 'Continue'} <ChevronRight size={16} /></Link>
@@ -148,8 +148,8 @@ function DashboardRoute() {
 
 type ClassroomSettings = Pick<Classroom, 'goal' | 'dailyMinutes'>;
 
-function ClassroomForm({ subject, settings, initialTitle, save, cancel }: {
-  subject?: Subject; settings?: ClassroomSettings; initialTitle?: string;
+function ClassroomForm({ subject, settings, initialTitle, generateCatalog, save, cancel }: {
+  subject?: Subject; settings?: ClassroomSettings; initialTitle?: string; generateCatalog?: boolean;
   save: (settings: ClassroomSettings, title: string) => Promise<void>; cancel: () => void;
 }) {
   const formId = useId();
@@ -187,9 +187,10 @@ function ClassroomForm({ subject, settings, initialTitle, save, cancel }: {
       {[15, 30, 45].map((value) => <option key={value} value={value}>{value} minutes</option>)}
     </select>
     {error && <p className="error" role="alert">{error}</p>}
-    {!subject && busy && <p role="status">Building the topic roadmap and writing the first lesson…</p>}
+    {(!subject || generateCatalog) && busy && <p role="status">Building the topic roadmap and writing the first lesson…</p>}
     <div className="actions"><button type="button" className="button secondary" onClick={cancel} disabled={busy}>Cancel</button>
-      <button className="button primary" disabled={busy}>{busy ? (subject ? 'Saving…' : 'Creating…') : settings ? 'Save settings' : subject ? 'Create classroom' : 'Generate course'}</button></div>
+      <button className="button primary" disabled={busy}>{busy ? (generateCatalog ? 'Generating…' : subject ? 'Saving…' : 'Creating…')
+        : settings ? 'Save settings' : generateCatalog ? 'Generate classroom' : subject ? 'Create classroom' : 'Generate course'}</button></div>
   </form>;
 }
 
@@ -197,7 +198,7 @@ function CoursesPage() {
   const navigate = useNavigate();
   const isOpen = useRef(false);
   const auth = useAuth();
-  const catalog = useData<Subject[]>('/subjects');
+  const catalog = useData<(Subject & { aiAvailable: boolean })[]>('/subjects');
   const classrooms = useData<Classroom[]>('/classrooms');
   const [selected, setSelected] = useState<Subject | { initialTitle: string } | null>(null);
   const [category, setCategory] = useState('All courses');
@@ -207,6 +208,7 @@ function CoursesPage() {
     return () => { isOpen.current = false; };
   }, []);
   const customSubjects = classrooms.data?.map(({ subject }) => subject).filter(({ category }) => category === 'Custom subjects') ?? [];
+  const aiAvailable = Boolean(catalog.data?.[0]?.aiAvailable);
   const categories = ['All courses', 'Programming', 'Web development', 'Quantitative skills', 'Exam preparation'];
   if (customSubjects.length) categories.push('Custom subjects');
   const query = search.trim().toLowerCase();
@@ -215,8 +217,8 @@ function CoursesPage() {
     `${subject.title} ${subject.description}`.toLowerCase().includes(query));
 
   async function create(subjectId: string, settings: ClassroomSettings) {
-    const classroom = await api<Classroom>('/classrooms', { method: 'POST', body: { subjectId, ...settings } });
-    navigate(`/classrooms/${classroom.id}`);
+    const classroom = await api<Classroom>('/classrooms/catalog', { method: 'POST', body: { subjectId, ...settings } });
+    if (isOpen.current) navigate(`/classrooms/${classroom.id}`, { state: { showFallback: aiAvailable && !classroom.catalogSubjectId } });
   }
 
   async function createCustom(settings: ClassroomSettings, title: string) {
@@ -226,19 +228,21 @@ function CoursesPage() {
 
   return <>
     <div className="page-heading dashboard-heading">
-      <div><h1>Explore courses</h1><p>Choose an example course or build a custom roadmap.</p></div>
+      <div><h1>Explore courses</h1><p>{aiAvailable ? 'Choose a subject or build a custom roadmap.' : 'Choose an example course or build a custom roadmap.'}</p></div>
       <button className="button secondary" disabled={Boolean(selected && 'initialTitle' in selected)}
         onClick={() => { setSelected({ initialTitle: search.trim().slice(0, 80) }); window.scrollTo(0, 0); }}>
         <Plus size={16} /> Add custom subject
       </button>
     </div>
-    {selected && ('id' in selected
-      ? <ClassroomForm key={selected.id} subject={selected} save={(settings) => create(selected.id, settings)} cancel={() => setSelected(null)} />
-      : auth.data?.account
-        ? <ClassroomForm key="custom" initialTitle={selected.initialTitle} save={createCustom} cancel={() => setSelected(null)} />
-        : <div className="panel classroom-form">
-          {!auth.data ? <Notice error={auth.error} retry={auth.retry} /> : <p><Link className="text-link" to="/signin">Sign in</Link> to add a custom subject.</p>}
-        </div>)}
+    {selected && (('initialTitle' in selected || aiAvailable) && !auth.data?.account
+      ? <div className="panel classroom-form">
+        {!auth.data ? <Notice error={auth.error} retry={auth.retry} />
+          : <p><Link className="text-link" to="/signin">Sign in</Link> to {'id' in selected ? 'generate a classroom' : 'add a custom subject'}.</p>}
+      </div>
+      : 'id' in selected
+        ? <ClassroomForm key={selected.id} subject={selected} generateCatalog={aiAvailable}
+          save={(settings) => create(selected.id, settings)} cancel={() => setSelected(null)} />
+        : <ClassroomForm key="custom" initialTitle={selected.initialTitle} save={createCustom} cancel={() => setSelected(null)} />)}
     {!catalog.data || !classrooms.data ? <Notice error={catalog.error ?? classrooms.error} retry={() => { catalog.retry(); classrooms.retry(); }} /> : <>
       <div className="catalog-search">
         <label htmlFor="course-search">Search courses</label>
@@ -251,13 +255,16 @@ function CoursesPage() {
         <button className="button secondary" onClick={() => { setSearch(''); setCategory('All courses'); }}>Clear filters</button>
       </div>}
       <div className="catalog">{courses.map((subject) => {
-        const classroom = classrooms.data?.find((entry) => entry.subject.id === subject.id);
+        const custom = subject.category === 'Custom subjects';
+        const generated = classrooms.data?.find((entry) => entry.catalogSubjectId === subject.id);
+        const classroom = generated ?? ((custom || !aiAvailable)
+          ? classrooms.data?.find((entry) => entry.subject.id === subject.id) : undefined);
         return <article className="panel course-card" key={subject.id}>
           <div className="course-top"><CourseIcon id={subject.id} /><span>{subject.category}</span></div>
           <h2>{subject.title}</h2><p>{subject.description}</p>
           <div className="course-footer">
-            {subject.category !== 'Custom subjects' ? <span>Example course</span>
-              : classroom && <span><BookOpen size={15} aria-hidden="true" /> {classroom.totalLessons} lessons</span>}
+            {custom ? classroom && <span><BookOpen size={15} aria-hidden="true" /> {classroom.totalLessons} lessons</span>
+              : <span>{generated ? 'AI-generated course' : aiAvailable ? 'AI classroom' : 'Example course'}</span>}
             {classroom ? <Link className="text-link" to={`/classrooms/${classroom.id}`}>{classroom.archived ? 'View archive' : 'Open classroom'} <ChevronRight size={16} /></Link> :
               <button className="text-link" onClick={() => { setSelected(subject); window.scrollTo(0, 0); }} aria-label={`Start ${subject.title}`}>Start course <ChevronRight size={16} /></button>}
           </div>
@@ -325,7 +332,9 @@ function ClassroomPage() {
   const detail = useData<Detail>(`/classrooms/${id}`);
   const [editing, setEditing] = useState(false);
   const navigate = useNavigate();
-  const [action, setAction] = useState<'plan' | 'archive' | 'expand' | 'unlock' | 'add' | 'delete' | null>(null);
+  const { state } = useLocation();
+  const { data: auth } = useAuth();
+  const [action, setAction] = useState<'plan' | 'archive' | 'expand' | 'unlock' | 'add' | 'delete' | 'generate-classroom' | null>(null);
   const [error, setError] = useState('');
   const [batchError, setBatchError] = useState('');
   const [status, setStatus] = useState('');
@@ -339,6 +348,23 @@ function ClassroomPage() {
     onClick={() => { setDeleteError(''); deleteDialog.current?.showModal(); }} disabled={busy}>
     <Trash2 size={16} /> {classroom.draft ? 'Delete draft' : 'Delete course'}
   </button>;
+
+  async function generateCatalogClassroom() {
+    setAction('generate-classroom');
+    setError('');
+    setStatus('');
+    try {
+      const generated = await api<Classroom>('/classrooms/catalog', {
+        method: 'POST', body: { subjectId: classroom.subject.id, goal: classroom.goal, dailyMinutes: classroom.dailyMinutes },
+      });
+      if (generated.catalogSubjectId) navigate(`/classrooms/${generated.id}`);
+      else setStatus('AI couldn’t generate the classroom. The example lessons are available below.');
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setAction(null);
+    }
+  }
 
   async function addToClassroom() {
     setAction('add');
@@ -430,7 +456,7 @@ function ClassroomPage() {
   }
   return <>
     {classroom.draft ? <BackLink to="/courses">Courses</BackLink> : <BackLink to="/">Dashboard</BackLink>}
-    <div className="page-heading course-heading"><CourseIcon id={classroom.subject.id} /><div><h1>{classroom.subject.title}</h1><p>{classroom.goal}</p></div></div>
+    <div className="page-heading course-heading"><CourseIcon id={classroom.catalogSubjectId ?? classroom.subject.id} /><div><h1>{classroom.subject.title}</h1><p>{classroom.goal}</p></div></div>
     {classroom.draft ? <div className="panel archive-notice">
       <div><h2>Course draft</h2><p>Review the roadmap and first lesson before adding this course to your classroom.</p></div>
       <div className="classroom-actions">
@@ -452,6 +478,9 @@ function ClassroomPage() {
       <button className="button secondary" onClick={toggleArchive} disabled={busy}>
         <Archive size={16} /> {action === 'archive' ? 'Archiving…' : 'Archive classroom'}
       </button>
+      {classroom.source && classroom.aiAvailable && auth?.account && <button className="button primary" onClick={generateCatalogClassroom} disabled={busy}>
+        <Sparkles size={16} /> {action === 'generate-classroom' ? 'Generating…' : 'Generate AI classroom'}
+      </button>}
       {!classroom.source && (!classroom.roadmap || classroom.canReplan) && <button className="button primary" onClick={() => updateCourse('expand')} disabled={busy}>
         <Sparkles size={16} /> {action === 'expand' ? 'Updating roadmap…' : classroom.roadmap ? 'Improve remaining roadmap' : 'Expand roadmap'}
       </button>}
@@ -472,6 +501,9 @@ function ClassroomPage() {
         </button>
       </div>
     </dialog>}
+    {state?.showFallback && classroom.source && !status && !action &&
+      <p className="classroom-status" role="status">AI couldn’t generate the classroom. The example lessons are available below.</p>}
+    {action === 'generate-classroom' && <p className="classroom-status" role="status">Building the topic roadmap and writing the first lesson…</p>}
     {action === 'expand' && <p className="classroom-status" role="status">Building headings for the rest of the course…</p>}
     {error && <p className="error" role="alert">{error}</p>}
     {status && <p className="classroom-status" role="status">{status}</p>}
@@ -509,6 +541,13 @@ function LessonPage() {
   const [improving, setImproving] = useState(false);
   const [error, setError] = useState('');
   const root = `/classrooms/${id}`;
+  const canPrepareNext = Boolean(detail.data?.roadmap && !detail.data.draft && !detail.data.archived &&
+    detail.data.nextLessonId === lessonId && detail.data.lessons.at(-1)?.id === lessonId && detail.data.nextBatchSize);
+  useEffect(() => {
+    if (canPrepareNext) {
+      void api<void>(`/classrooms/${id}/lessons/${lessonId}/prepare-next`, { method: 'POST' }).catch(() => undefined);
+    }
+  }, [canPrepareNext, id, lessonId]);
   if (!detail.data) return <><BackLink to={root}>Classroom</BackLink><Notice error={detail.error} retry={detail.retry} /></>;
   const classroom = detail.data;
   const lesson = classroom.lessons.find((item) => item.id === lessonId);
@@ -574,6 +613,9 @@ function LessonPage() {
       </>}
       {classroom.source ? <a className="text-link" href={classroom.source.url} target="_blank" rel="noreferrer">{classroom.source.label} <ExternalLink size={15} /></a>
         : <p className="plan-source">AI-generated lesson</p>}
+      {classroom.reference && <a className="text-link" href={classroom.reference.url} target="_blank" rel="noreferrer">
+        {classroom.reference.label} <ExternalLink size={15} />
+      </a>}
       {error && <p className="error" role="alert">{error}</p>}
       {classroom.draft ? <p className="notice">Add this course to your classroom to start tracking progress. <Link className="text-link" to={root}>Back to draft</Link></p> :
         classroom.archived ? <p className="notice">This classroom is archived. <Link className="text-link" to={root}>Go to classroom</Link></p> :
@@ -623,6 +665,8 @@ function QuizPage() {
   return <div className="reading-page">
     <BackLink to={root}>{detail.data.subject.title} roadmap</BackLink>
     <div className="page-heading"><h1>{detail.data.subject.title} quiz</h1><p>Answer at least two questions correctly to pass.</p></div>
+    {detail.data.reference && detail.data.subject.category === 'Exam preparation' &&
+      <p className="plan-source">Original practice questions</p>}
     {detail.data.roadmap && !detail.data.quiz.length ? <section className="panel quiz-form">
       <p>Generate three questions from the lessons you completed.</p>
       {error && <p className="error" role="alert">{error}</p>}
