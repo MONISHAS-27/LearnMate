@@ -6,9 +6,10 @@ import {
   Check, ChevronRight, CircleCheck, Clock3, CodeXml, ExternalLink, GraduationCap, LayoutDashboard,
   LibraryBig, ListChecks, Lock, Pencil, Plus, Sparkles, Target, Terminal, Trash2, Trophy, UserRound,
 } from 'lucide-react';
-import { api, type Classroom, type Dashboard, type Detail, type QuizResult, type StudyPlan, type Subject } from './api';
+import { api, type Classroom, type Dashboard, type Detail, type LessonReference, type QuizResult, type StudyPlan, type Subject } from './api';
 import { AccountPage, AuthProvider, ClassroomReminder, ForgotPasswordPage, ResetPasswordPage, SignInPage, useAuth, VerifyEmailPage } from './account';
 import TopicFlowchart from './topic-flowchart';
+import LessonHighlights from './lesson-highlights';
 import StudyDiary from './study-diary';
 import { useData } from './use-data';
 import './style.css';
@@ -533,6 +534,17 @@ function ClassroomPage() {
   </>;
 }
 
+function LessonReferences({ path }: { path: string }) {
+  const { data } = useData<LessonReference[]>(path);
+  if (!data?.length) return null;
+  return <section className="lesson-references" aria-labelledby="lesson-references-title">
+    <h2 id="lesson-references-title">Study more on GeeksforGeeks</h2>
+    <ul>{data.map(({ title, url }) => <li key={url}>
+      <a className="text-link" href={url} target="_blank" rel="noreferrer">{title} <ExternalLink size={15} aria-hidden="true" /></a>
+    </li>)}</ul>
+  </section>;
+}
+
 function LessonPage() {
   const { id, lessonId } = useParams();
   const detail = useData<Detail>(`/classrooms/${id}`);
@@ -590,32 +602,18 @@ function LessonPage() {
     <BackLink to={root}>{classroom.subject.title} roadmap</BackLink>
     <div className="page-heading"><h1>{lesson.title}</h1><p>Lesson {classroom.lessons.indexOf(lesson) + 1} of {classroom.totalLessons}{completed && ' · Completed'}</p></div>
     <article className="panel lesson">
-      <h2>Overview</h2><p>{lesson.explanation}</p>
-      {lesson.guide ? <>
-        {lesson.guide.sections.map(({ heading, explanation, points }) => <section className="lesson-guide-section" key={heading}>
-          <h2>{heading}</h2>
-          <p>{explanation}</p>
-          <ul className="lesson-points">{points.map(({ label, detail }) => <li key={label}><strong>{label}</strong><p>{detail}</p></li>)}</ul>
-        </section>)}
-        <h2>Worked example</h2>
-        <ol className="lesson-steps">{lesson.guide.exampleSteps.map((step, index) => <li key={index}>{step}</li>)}</ol>
-        <h2>Practice</h2>
-        <ol className="lesson-steps">{lesson.guide.practiceSteps.map((step, index) => <li key={index}>{step}</li>)}</ol>
-        <p className="lesson-check"><strong>Check your work</strong>{lesson.guide.check}</p>
-      </> : <>
-        <h2>Worked example</h2><pre><code>{lesson.example}</code></pre>
-        <h2>Practice</h2><p>{lesson.practice}</p>
-        {!classroom.source && !classroom.archived && !classroom.draft &&
-          <button className="button secondary lesson-improve" onClick={improve} disabled={busy || improving}>
-            <Sparkles size={16} /> {improving ? 'Expanding the lesson…' : 'Generate a detailed lesson'}
-          </button>}
-        {improving && <p role="status">Writing explanations, examples, and practice…</p>}
-      </>}
+      <LessonHighlights lesson={lesson} path={classroom.draft ? undefined : `${root}/lessons/${lesson.id}/highlights`} />
+      {!lesson.guide && !classroom.source && !classroom.archived && !classroom.draft &&
+        <button className="button secondary lesson-improve" onClick={improve} disabled={busy || improving}>
+          <Sparkles size={16} /> {improving ? 'Expanding the lesson…' : 'Generate a detailed lesson'}
+        </button>}
+      {improving && <p role="status">Writing explanations, examples, and practice…</p>}
       {classroom.source ? <a className="text-link" href={classroom.source.url} target="_blank" rel="noreferrer">{classroom.source.label} <ExternalLink size={15} /></a>
         : <p className="plan-source">AI-generated lesson</p>}
       {classroom.reference && <a className="text-link" href={classroom.reference.url} target="_blank" rel="noreferrer">
         {classroom.reference.label} <ExternalLink size={15} />
       </a>}
+      {lesson.hasReferences && <LessonReferences path={`${root}/lessons/${lesson.id}/references`} />}
       {error && <p className="error" role="alert">{error}</p>}
       {classroom.draft ? <p className="notice">Add this course to your classroom to start tracking progress. <Link className="text-link" to={root}>Back to draft</Link></p> :
         classroom.archived ? <p className="notice">This classroom is archived. <Link className="text-link" to={root}>Go to classroom</Link></p> :

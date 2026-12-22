@@ -166,6 +166,18 @@ The user asked for **Start course** to use AI for built-in catalog subjects when
 
 The API checks covered an AI-generated Python draft alongside previously saved example progress, opening the same classroom after it was added, and example lessons with a failed or missing provider. Chromium verified the **Generate classroom** flow and the fallback message with simulated provider responses. This work builds on `bcf9341` and the background lesson preparation changes in the same checkout.
 
+## Saved lesson highlights
+
+The user asked for a pen tool to select text and save it as a highlight. Learners can select words or sentences in an unlocked lesson and save them. Highlights are stored for that lesson and classroom. LearnMate checks the selected text before saving and only displays the highlight where the saved text still matches.
+
+The API checks verified private access, duplicate saves, persistence across a server restart, and saving text from an AI-generated lesson. Chromium highlighted a word, extended it to a full sentence, and showed the saved sentence after reloading. This work builds on `86d6390`.
+
+## GeeksforGeeks further reading
+
+The user asked for relevant GeeksforGeeks references at the bottom of lessons and confirmed that the AI should suggest them. New AI lessons save suggested URLs with the lesson. With a configured provider, older lessons can request suggestions in the background. LearnMate checks the article response and displays its page title. The original lesson opens independently of those checks.
+
+The API tests used simulated GeeksforGeeks responses for an available article, a missing page, and a redirect outside GeeksforGeeks. Chromium checked that an available article appeared at the bottom of a lesson and a missing page stayed hidden. Live access to GeeksforGeeks from the Cloud workspace returned HTTP 403. The change builds on `86d6390` and the saved lesson highlights in the same checkout.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

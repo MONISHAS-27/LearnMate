@@ -29,6 +29,13 @@ const customClassroomInput = settingsInput.extend({
     .transform((title) => title.replace(/\s+/g, ' ')),
 });
 const lessonBatchInput = z.object({ lessonId: z.string().min(1).max(80) });
+const highlightInput = z.object({
+  block: z.string().max(80).regex(/^(?:explanation|example|practice|guide\.(?:check|(?:exampleSteps|practiceSteps)\.\d+|sections\.\d+\.(?:heading|explanation|points\.\d+\.(?:label|detail))))$/),
+  start: z.number().int().min(0).max(100_000),
+  end: z.number().int().min(1).max(100_000),
+  text: z.string().min(1).max(12_000),
+}).refine(({ start, end, text }) => end - start === text.length && text.trim().length > 0);
+const highlightsInput = z.object({ highlights: z.array(highlightInput).min(1).max(350) });
 const archiveInput = z.object({ archived: z.boolean() });
 const choice = z.number().int().min(0).max(2);
 const quizInput = z.object({ answers: z.tuple([choice, choice, choice]) });
@@ -183,6 +190,25 @@ class LearningController {
   complete(@Req() req: Request, @Res({ passthrough: true }) res: Response,
     @Param('id') id: string, @Param('lessonId') lessonId: string) {
     return this.learning.complete(this.session(req, res), id, lessonId);
+  }
+
+  @Get('classrooms/:id/lessons/:lessonId/highlights')
+  highlights(@Req() req: Request, @Res({ passthrough: true }) res: Response,
+    @Param('id') id: string, @Param('lessonId') lessonId: string) {
+    return this.learning.lessonHighlights(this.session(req, res), id, lessonId);
+  }
+
+  @Get('classrooms/:id/lessons/:lessonId/references')
+  references(@Req() req: Request, @Res({ passthrough: true }) res: Response,
+    @Param('id') id: string, @Param('lessonId') lessonId: string) {
+    return this.learning.lessonReferences(this.session(req, res), id, lessonId);
+  }
+
+  @Post('classrooms/:id/lessons/:lessonId/highlights')
+  @HttpCode(200)
+  saveHighlights(@Req() req: Request, @Res({ passthrough: true }) res: Response,
+    @Param('id') id: string, @Param('lessonId') lessonId: string, @Body() body: unknown) {
+    return this.learning.lessonHighlights(this.session(req, res), id, lessonId, validate(highlightsInput, body).highlights);
   }
 
   @Post('classrooms/:id/quiz-attempts')

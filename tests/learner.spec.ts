@@ -47,6 +47,33 @@ test('studies Python and sees persisted activity on the dashboard', async ({ pag
   await expect(page.getByText('Built-in plan', { exact: true })).toBeVisible();
   await page.getByRole('link', { name: /Variables and types/ }).click();
   await expect(page.getByRole('heading', { name: 'Worked example' })).toBeVisible();
+  await page.getByRole('button', { name: 'Highlight', exact: true }).click();
+  await page.locator('[data-highlight-block="explanation"]').evaluate((block) => {
+    const node = block.firstChild!;
+    const range = document.createRange();
+    range.setStart(node, 2);
+    range.setEnd(node, 10);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+  });
+  await page.getByRole('button', { name: 'Save highlight', exact: true }).click();
+  await expect(page.locator('mark.lesson-highlight')).toHaveText('variable');
+  await page.getByRole('button', { name: 'Highlight', exact: true }).click();
+  await page.locator('[data-highlight-block="explanation"]').evaluate((block) => {
+    const tail = block.lastChild as Text;
+    const range = document.createRange();
+    range.setStart(block, 0);
+    range.setEnd(tail, tail.data.indexOf('.') + 1);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+  });
+  await page.getByRole('button', { name: 'Save highlight', exact: true }).click();
+  const highlightedSentence = 'A variable is a name bound to a value.';
+  await expect(page.locator('mark.lesson-highlight')).toHaveText(highlightedSentence);
+  await page.reload();
+  await expect(page.locator('mark.lesson-highlight')).toHaveText(highlightedSentence);
   await page.getByRole('button', { name: 'Mark complete and continue' }).click();
   await expect(page.getByRole('heading', { name: 'Conditions and loops' })).toBeVisible();
   await page.getByRole('link', { name: 'Python roadmap' }).click();

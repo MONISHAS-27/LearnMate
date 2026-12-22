@@ -26,7 +26,11 @@ export interface LessonGuide {
   practiceSteps: string[];
   check: string;
 }
-export type CourseLesson = Omit<z.infer<typeof lessonSchema>, 'question'> & { question?: CourseQuestion; guide?: LessonGuide };
+export type CourseLesson = Omit<z.infer<typeof lessonSchema>, 'question'> & {
+  question?: CourseQuestion;
+  guide?: LessonGuide;
+  referenceUrls?: string[];
+};
 export interface CourseModule { title: string; outcome: string; lessonIds: string[] }
 export interface CourseTopic { id: string; title: string; parentId: string | null; sections?: string[] }
 export type CustomSubject = Omit<CatalogSubject, 'source' | 'lessons'> & {

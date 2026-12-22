@@ -91,6 +91,15 @@ export function openDatabase(path: string) {
       daily_minutes INTEGER NOT NULL,
       payload TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS lesson_highlights (
+      classroom_id TEXT NOT NULL REFERENCES classrooms(id) ON DELETE CASCADE,
+      lesson_id TEXT NOT NULL,
+      block TEXT NOT NULL,
+      start_offset INTEGER NOT NULL CHECK (start_offset >= 0),
+      end_offset INTEGER NOT NULL CHECK (end_offset > start_offset),
+      selected_text TEXT NOT NULL,
+      PRIMARY KEY (classroom_id, lesson_id, block, start_offset, end_offset)
+    );
     CREATE TABLE IF NOT EXISTS study_reminders (
       classroom_id TEXT PRIMARY KEY REFERENCES classrooms(id),
       reminder_time TEXT NOT NULL

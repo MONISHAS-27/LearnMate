@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { aiFailureMessage, aiTimedOut, invalidAIOutput, type StructuredRequest, type StudyAI } from './ai';
 import type { CourseLesson, CourseTopic, CustomSubject } from './curriculum';
+import { referenceInstructions, referenceUrls } from './lesson-references';
 import type { StudyPlan } from './planner';
 
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -22,6 +23,7 @@ const lessonMaterial = z.object({
   practiceSteps: z.array(text(450)).min(2).max(6),
   check: text(600),
   firstSession: z.array(text(240)).length(3),
+  references: referenceUrls,
 });
 const checkpoint = z.object({
   topicId: text(80),
@@ -48,7 +50,7 @@ export class CourseGenerationError extends Error {}
 
 async function generatePart<T>(ai: StudyAI, part: string, schema: z.ZodType<T>,
   request: Omit<StructuredRequest, 'format' | 'timeoutMs'>) {
-  const { $schema, ...format } = z.toJSONSchema(schema);
+  const { $schema, ...format } = z.toJSONSchema(schema, { override: ({ jsonSchema }) => { delete jsonSchema.default; } });
   async function attempt(instructions: string) {
     return schema.parse(await ai.generate({ ...request, instructions, format, timeoutMs: null }));
   }
@@ -120,7 +122,8 @@ export async function writeLesson(ai: StudyAI, input: CustomCourseInput, subject
       ' Write one detailed beginner-friendly lesson for the requested topic. Use the topic ID exactly. Follow its section headings when provided and keep the other roadmap titles as scope boundaries. Explain what each idea means, why it matters and how to apply it in clear paragraphs. Define unfamiliar terms. Separate key ideas into labeled points with concrete details and useful examples.' +
       ' For a lesson or section about types, methods, or classifications, enumerate the main varieties relevant to the subject and level. Explain each variety on its own, including typical use, distinguishing features, and tradeoffs or common mistakes where relevant. For paint types, for example, explain watercolor, gouache, acrylic, oil, and other relevant media individually, with their properties, uses, surfaces and handling.' +
       ' Give a worked example with ordered steps, a practice activity with ordered steps and a concrete way to check the result. Use plain text. Set firstSession to three brief activities: learn, practice and recall.' +
-      (existing ? ' Expand the existing material in place. Keep its accurate concepts, examples and terminology, and explain them in more depth.' : '') + examScope(input),
+      (existing ? ' Expand the existing material in place. Keep its accurate concepts, examples and terminology, and explain them in more depth.' : '') +
+      examScope(input) + ' ' + referenceInstructions,
     input: {
       ...input,
       topic,
@@ -134,6 +137,7 @@ export async function writeLesson(ai: StudyAI, input: CustomCourseInput, subject
     id: topic.id, title: topic.title, explanation: generated.explanation,
     example: exampleSteps.join('\n'), practice: practiceSteps.join(' ') + ' ' + check,
     guide: { sections, exampleSteps, practiceSteps, check },
+    referenceUrls: generated.references,
   };
   const plan: StudyPlan = {
     source: 'ai',
