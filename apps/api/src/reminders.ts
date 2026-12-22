@@ -1,4 +1,4 @@
-import { ConflictException, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { ConflictException, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import type { DatabaseSync } from 'node:sqlite';
 import { indiaDay } from './database';
 import type { Learning } from './learning';
@@ -21,13 +21,13 @@ export class Reminders {
     private clock = () => new Date()) {}
 
   get(sessionId: string, classroomId: string) {
-    this.learning.classroom(sessionId, classroomId);
+    this.learning.savedClassroom(sessionId, classroomId);
     const saved = this.db.prepare('SELECT reminder_time FROM study_reminders WHERE classroom_id = ?').get(classroomId);
     return { time: typeof saved?.reminder_time === 'string' ? saved.reminder_time : null };
   }
 
   set(sessionId: string, classroomId: string, time: string | null, emailVerified: boolean) {
-    const classroom = this.learning.classroom(sessionId, classroomId);
+    const classroom = this.learning.savedClassroom(sessionId, classroomId);
     if (time === null) {
       this.db.prepare('DELETE FROM study_reminders WHERE classroom_id = ?').run(classroomId);
     } else {
@@ -79,7 +79,9 @@ export class Reminders {
 
     for (const { classroom_id: id, session_id: session, email } of due) {
       if (this.closed || indiaDay(this.clock()) !== day) break;
-      const plan = await this.learning.reminderPlan(session, id);
+      const plan = await this.learning.reminderPlan(session, id).catch((error: unknown) => {
+        if (!(error instanceof NotFoundException)) throw error;
+      });
       if (!plan || this.closed) continue;
       const attemptTime = this.clock();
       if (indiaDay(attemptTime) !== day) break;

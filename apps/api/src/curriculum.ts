@@ -20,14 +20,21 @@ export const subjects = z.array(subjectSchema).length(10)
   .refine((items) => new Set(items.map(({ id }) => id)).size === items.length).parse(content);
 type CatalogSubject = z.infer<typeof subjectSchema>;
 export type CourseQuestion = z.infer<typeof questionSchema>;
-export type CourseLesson = Omit<z.infer<typeof lessonSchema>, 'question'> & { question?: CourseQuestion };
+export interface LessonGuide {
+  sections: { heading: string; explanation: string; points: { label: string; detail: string }[] }[];
+  exampleSteps: string[];
+  practiceSteps: string[];
+  check: string;
+}
+export type CourseLesson = Omit<z.infer<typeof lessonSchema>, 'question'> & { question?: CourseQuestion; guide?: LessonGuide };
 export interface CourseModule { title: string; outcome: string; lessonIds: string[] }
-export interface CourseTopic { id: string; title: string; parentId: string | null }
+export interface CourseTopic { id: string; title: string; parentId: string | null; sections?: string[] }
 export type CustomSubject = Omit<CatalogSubject, 'source' | 'lessons'> & {
   source: null;
   lessons: CourseLesson[];
   modules?: CourseModule[];
   roadmap?: CourseTopic[];
+  detailedRoadmap?: boolean;
   batchStart?: number;
   quiz?: { lessonId: string; question: CourseQuestion }[];
   quizAfterAttemptId?: number;

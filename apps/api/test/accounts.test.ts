@@ -52,10 +52,13 @@ it('creates a persistent account, claims existing guest data, and revokes the co
   await app.close();
   const legacyDatabase = new DatabaseSync(databasePath);
   legacyDatabase.exec('ALTER TABLE accounts DROP COLUMN display_name');
+  legacyDatabase.exec('ALTER TABLE classrooms DROP COLUMN draft');
   legacyDatabase.close();
   app = await createApp({ quiet: true, databasePath });
   const restarted = request(app.getHttpServer());
   expect((await restarted.get('/api/auth/me').set('Cookie', accountCookie).expect(200)).body).toEqual(signedUp.body);
+  expect((await restarted.get('/api/classrooms').set('Cookie', accountCookie).expect(200)).body)
+    .toMatchObject([{ id: room.body.id, draft: false }]);
   await restarted.put('/api/auth/profile').send({ displayName: 'Java Student' }).expect(401);
   await restarted.put('/api/auth/profile').set('Cookie', accountCookie).send({ displayName: '   ' }).expect(400);
   const profile = await restarted.put('/api/auth/profile').set('Cookie', accountCookie)

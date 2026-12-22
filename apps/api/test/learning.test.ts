@@ -362,27 +362,33 @@ const additionalTopics = [
   { title: 'Focus and exposure review', parent: 0 },
   { title: 'Reviewing missed shots', parent: 18 },
 ];
+const sectionTitles = ['Core ideas and uses', 'Choosing an approach'];
 const roadmapDraft = {
   description: legacyOutline.description,
   topics: [
     ...legacyOutline.lessons.map(({ title }, index) => ({ title, parent: index === 1 ? 1 : 0 })),
     ...additionalTopics.map(({ title, parent }) => ({ title, parent: parent ? parent + legacyOutline.lessons.length : 0 })),
-  ],
+  ].map((topic) => ({ ...topic, sections: sectionTitles })),
 };
 function courseDraft({ name, input }: Pick<Parameters<StudyAI['generate']>[0], 'name' | 'input'>) {
-  const { existingLessons, topics } = input as { existingLessons?: string[]; topics?: { id: string; title: string }[] };
+  const { existingLessons, topic } = input as { existingLessons?: string[]; topic?: { id: string; title: string; sections?: string[] } };
   if (name === 'course_roadmap') {
-    return existingLessons?.length ? { ...roadmapDraft, topics: additionalTopics } : roadmapDraft;
+    return existingLessons?.length ? { ...roadmapDraft, topics: additionalTopics.filter(({ title }) => !existingLessons.includes(title)).map((item, index) => ({ ...item, parent: index === 1 ? 1 : 0, sections: sectionTitles })) } : roadmapDraft;
   }
   if (name === 'course_quiz') {
     return { questions: legacyOutline.lessons.map(({ question }, index) => ({ ...question, topicId: 'lesson-' + [1, 10, 22][index] })) };
   }
-  if (name !== 'course_lessons' || !topics) throw new Error('Unexpected AI request: ' + name);
+  if (name !== 'course_lesson' || !topic) throw new Error('Unexpected AI request: ' + name);
   return {
-    lessons: topics.map(({ id, title }) => ({
-      topicId: id, explanation: `Learn how ${title.toLowerCase()} changes the result.`,
-      example: 'Compare two frames of the same moving subject.', practice: 'Capture and compare two photos.',
+    topicId: topic.id,
+    explanation: `Learn how ${topic.title.toLowerCase()} changes the result through a controlled comparison of two photographs.`,
+    sections: (topic.sections ?? sectionTitles).map((heading) => ({
+      heading, explanation: 'Change a single setting, photograph the same subject, and compare how the resulting images differ.',
+      points: [{ label: 'Control the comparison', detail: 'Keep the lighting and subject steady so you can attribute the difference to the setting you changed.' }],
     })),
+    exampleSteps: ['Capture a reference frame.', 'Change one setting and compare the second frame with the reference.'],
+    practiceSteps: ['Choose a subject with consistent lighting.', 'Capture and compare your two photographs.'],
+    check: 'Explain which feature changed, what caused it, and how you would reproduce it.',
     firstSession: legacyOutline.firstSession,
   };
 }
@@ -399,7 +405,7 @@ describe('OpenRouter Muse Ember', () => {
       const input = JSON.parse(payload.messages[1].content) as PlanInput;
       const name = payload.response_format.json_schema.name;
       const output = name === 'study_plan' ? plannerSteps(input) : courseDraft({ name, input });
-      if (reply === 'late-limit' && name === 'course_lessons') {
+      if (reply === 'late-limit' && name === 'course_lesson') {
         return Response.json({ error: { code: 429, message: 'Provider details that should stay private.' } });
       }
       return Response.json(
@@ -427,7 +433,7 @@ describe('OpenRouter Muse Ember', () => {
         expect(outline.body).toMatchObject({ subject: { title: customInput.title }, plan: { source: 'ai' } });
       } else {
         expect((await server.get('/api/classrooms').set('Cookie', account).expect(200)).body).toEqual([]);
-        expect(outline.body.message).toContain(reply === 'late-limit' ? 'lesson batch' : 'topic roadmap');
+        expect(outline.body.message).toContain(reply === 'late-limit' ? 'lesson' : 'topic roadmap');
         expect(outline.body.message).toContain(reply === 'empty' ? 'incomplete or invalid' : 'credit or rate limit');
         expect(outline.body.message).not.toContain('Provider details');
       }
@@ -446,7 +452,7 @@ describe('OpenRouter Muse Ember', () => {
         expect(payload.models).toBeUndefined();
         names.push(payload.response_format.json_schema.name);
       }
-      const followUp = reply === 'limited' ? [] : [reply === 'empty' ? 'course_roadmap' : 'course_lessons'];
+      const followUp = reply === 'limited' ? [] : [reply === 'empty' ? 'course_roadmap' : 'course_lesson'];
       expect(names).toEqual(['study_plan', 'course_roadmap', ...followUp]);
     } finally {
       vi.unstubAllGlobals();
@@ -457,11 +463,11 @@ describe('OpenRouter Muse Ember', () => {
 it.each([
   { setting: undefined, model: 'nvidia/nemotron-3.5-super-vl-120b-a12b' },
   { setting: ' nvidia/nemotron-3.5-lightning-30b-a3b ', model: 'nvidia/nemotron-3.5-lightning-30b-a3b' },
-])('uses NVIDIA model $model for the roadmap and first batch without an app timeout', async ({ setting, model }) => {
+])('uses NVIDIA model $model for the roadmap and first lesson without an app timeout', async ({ setting, model }) => {
   const fetchNvidia = vi.fn(async (_url: string, init: RequestInit) => {
     const payload = JSON.parse(String(init.body));
     const input = JSON.parse(payload.messages[1].content);
-    const draft = courseDraft({ name: input.topics ? 'course_lessons' : 'course_roadmap', input });
+    const draft = courseDraft({ name: input.topic ? 'course_lesson' : 'course_roadmap', input });
     const content = '```json\n' + JSON.stringify(draft) + '\n```';
     return Response.json({ choices: [{ message: { content } }] });
   });
@@ -472,7 +478,7 @@ it.each([
     const cookie = await signUp(server);
     const result = await server.post('/api/classrooms/custom').set('Cookie', cookie).send(customInput).expect(201);
     expect(result.body).toMatchObject({ totalLessons: 22, plan: { source: 'ai' } });
-    expect(result.body.lessons).toHaveLength(5);
+    expect(result.body.lessons).toHaveLength(1);
     expect(fetchNvidia).toHaveBeenCalledTimes(2);
     for (const [url, init] of fetchNvidia.mock.calls) {
       expect(url).toBe('https://integrate.api.nvidia.com/v1/chat/completions');
@@ -537,19 +543,41 @@ describe('custom subjects', () => {
     });
     expect(expanded.body.lessons[0]).toMatchObject({ title: legacyOutline.lessons[0].title, explanation: legacyOutline.lessons[0].explanation });
     expect(expanded.body.lessons).toHaveLength(3);
-    expect(expanded.body.roadmap[3]).toEqual({ id: 'lesson-4', title: 'Tracking focus', parentId: null });
+    expect(expanded.body.roadmap[3]).toMatchObject({ id: 'lesson-4', title: 'Tracking focus', parentId: null });
     expect((await server.get(url).set('Cookie', cookie).expect(200)).body).toMatchObject({ bestScore: 3, isComplete: false });
     await quiz().expect(409);
+    const improve = url + '/lessons/lesson-1/improve';
+    await server.post(improve).set('Cookie', other).send({}).expect(404);
+    await server.post(url + '/lessons/lesson-3/improve').set('Cookie', cookie).send({}).expect(409);
+    const richer = await server.post(improve).set('Cookie', cookie).send({}).expect(200);
+    expect(richer.body).toMatchObject({ completedIds: ['lesson-1'], bestScore: 3 });
+    expect(richer.body.lessons[0]).toMatchObject({ id: 'lesson-1', guide: { sections: expect.any(Array) } });
+    expect((await server.post(improve).set('Cookie', cookie).send({}).expect(200)).body).toEqual(richer.body);
     await complete(2).expect(200);
     await complete(3).expect(200);
     const batch = await server.post(url + '/lesson-batches').set('Cookie', cookie).send({ lessonId: 'lesson-4' }).expect(200);
-    expect(batch.body.lessons).toHaveLength(8);
+    expect(batch.body.lessons).toHaveLength(4);
     expect(batch.body.roadmap[4].parentId).toBe('lesson-4');
     await server.post(url + '/expand').set('Cookie', cookie).send({}).expect(200);
-    expect(generate).toHaveBeenCalledTimes(2);
+    expect(generate).toHaveBeenCalledTimes(3);
+
+    const oldDb = new DatabaseSync(path);
+    try {
+      oldDb.prepare("UPDATE custom_subjects SET payload = json_remove(payload, '$.detailedRoadmap') WHERE classroom_id = ?").run(id);
+      oldDb.exec('UPDATE sessions SET last_plan_at = 0');
+    } finally {
+      oldDb.close();
+    }
+    const old = await server.get(url).set('Cookie', cookie).expect(200);
+    expect(old.body.canReplan).toBe(true);
+    const revised = await server.post(url + '/expand').set('Cookie', cookie).send({}).expect(200);
+    expect(revised.body).toMatchObject({ canReplan: false, completedIds: ['lesson-1', 'lesson-2', 'lesson-3'], bestScore: 3 });
+    expect(revised.body.lessons).toEqual(old.body.lessons);
+    expect(revised.body.roadmap.slice(0, 4)).toEqual(old.body.roadmap.slice(0, 4));
+    expect(revised.body.roadmap[4].id).not.toBe(old.body.roadmap[4].id);
   });
 
-  it('creates a private classroom with a saved plan, avoids duplicates, and keeps progress across a restart', async () => {
+  it('keeps a private draft across a restart and adds it to classrooms only on request', async () => {
     temp = mkdtempSync(join(tmpdir(), 'learnmate-custom-'));
     const path = join(temp, 'learnmate.sqlite');
     const generate = vi.fn(async (input: Parameters<StudyAI['generate']>[0]) => courseDraft(input));
@@ -561,23 +589,29 @@ describe('custom subjects', () => {
     const { body: course } = await server.post('/api/classrooms/custom').set('Cookie', cookie).send(customInput).expect(201);
     const url = '/api/classrooms/' + course.id;
     expect(course).toMatchObject({
-      subject: { title: customInput.title, category: 'Custom subjects' }, source: null,
+      subject: { title: customInput.title, category: 'Custom subjects' }, source: null, draft: true,
       totalLessons: 22, nextLessonId: 'lesson-1', plan: { source: 'ai' }, quizLocked: true, quiz: [],
     });
     expect(course.roadmap).toHaveLength(22);
-    expect(course.roadmap[4]).toEqual({ id: 'lesson-5', title: 'Continuous autofocus', parentId: 'lesson-4' });
-    expect(course.lessons).toHaveLength(5);
-    expect(course.lessons.at(-1)).toEqual({ id: 'lesson-5', title: 'Continuous autofocus', locked: true });
+    expect(course.roadmap[4]).toMatchObject({ id: 'lesson-5', title: 'Continuous autofocus', parentId: 'lesson-4' });
+    expect(course.lessons).toHaveLength(1);
+    expect(course.lessons[0]).toMatchObject({ id: 'lesson-1', locked: false, guide: {
+      sections: expect.arrayContaining([expect.objectContaining({ heading: sectionTitles[0], points: expect.any(Array) })]),
+      exampleSteps: expect.any(Array), practiceSteps: expect.any(Array), check: expect.any(String),
+    } });
     await server.put(url + '/lessons/lesson-22/completion').set('Cookie', cookie).send({}).expect(409);
     await server.post(url + '/lesson-batches').set('Cookie', cookie).send({ lessonId: 'lesson-6' }).expect(409);
     await server.post(url + '/lesson-batches').set('Cookie', other).send({ lessonId: 'lesson-6' }).expect(404);
+    await server.post(url + '/add').set('Cookie', other).send({}).expect(404);
+    await server.delete(url).set('Cookie', other).expect(404);
+    await server.put(url + '/lessons/lesson-1/completion').set('Cookie', cookie).send({}).expect(409);
     await server.post(url + '/final-quiz').set('Cookie', cookie).send({}).expect(409);
     expect(course.plan.steps).toEqual(legacyOutline.firstSession.map((task) => ({ task, lessonId: 'lesson-1', minutes: 5 })));
     expect(generate).toHaveBeenNthCalledWith(1, expect.objectContaining({
       name: 'course_roadmap', input: { ...customInput, existingLessons: [] }, timeoutMs: null,
     }));
     expect(generate).toHaveBeenNthCalledWith(2, expect.objectContaining({
-      name: 'course_lessons', input: expect.objectContaining({ topics: course.roadmap.slice(0, 5) }), timeoutMs: null,
+      name: 'course_lesson', input: expect.objectContaining({ topic: course.roadmap[0] }), timeoutMs: null,
     }));
     const { body: duplicate } = await server.post('/api/classrooms/custom').set('Cookie', cookie)
       .send({ ...customInput, title: 'DIGITAL   Photography', goal: 'Change this goal' }).expect(201);
@@ -592,34 +626,42 @@ describe('custom subjects', () => {
     app = undefined;
     const restarted = await start(async () => null, path, () => new Date(Date.now() + 30_000), { provider: 'ollama', generate });
     expect((await restarted.get(url).set('Cookie', cookie).expect(200)).body).toEqual(course);
+    expect((await restarted.get('/api/classrooms').set('Cookie', cookie).expect(200)).body).toEqual([]);
+    expect((await restarted.get('/api/dashboard').set('Cookie', cookie).expect(200)).body.classrooms).toEqual([]);
+    const [added, addedAgain] = await Promise.all([
+      restarted.post(url + '/add').set('Cookie', cookie).send({}).expect(200),
+      restarted.post(url + '/add').set('Cookie', cookie).send({}).expect(200),
+    ]);
+    expect(added.body).toEqual({ ...course, draft: false });
+    expect(addedAgain.body).toEqual(added.body);
+    expect((await restarted.get('/api/classrooms').set('Cookie', cookie).expect(200)).body).toMatchObject([{ id: course.id, draft: false }]);
     const complete = (number: number) => restarted.put(url + `/lessons/lesson-${number}/completion`).set('Cookie', cookie).send({});
     await complete(1).expect(200);
-    expect((await restarted.post(url + '/study-plan').set('Cookie', cookie).send({}).expect(200)).body)
-      .toMatchObject({ source: 'built-in', steps: [{ lessonId: 'lesson-2' }, { lessonId: 'lesson-2' }, { lessonId: 'lesson-2' }] });
     const quiz = () => restarted.post(url + '/quiz-attempts').set('Cookie', cookie).send({ answers: [1, 2, 0] });
     const unlock = (number: number) => restarted.post(url + '/lesson-batches').set('Cookie', cookie).send({ lessonId: `lesson-${number}` });
     await quiz().expect(409);
-    for (let lesson = 2; lesson <= 5; lesson++) await complete(lesson).expect(200);
-    expect((await restarted.get(url).set('Cookie', cookie)).body).toMatchObject({ nextBatchReady: true, nextLessonId: 'lesson-6' });
+    expect((await restarted.get(url).set('Cookie', cookie)).body).toMatchObject({ nextBatchReady: true, nextLessonId: 'lesson-2' });
     await restarted.post(url + '/study-plan').set('Cookie', cookie).send({}).expect(409);
-    await complete(6).expect(409);
-    await unlock(7).expect(409);
+    await complete(2).expect(409);
+    await unlock(3).expect(409);
 
     generate.mockRejectedValueOnce(new DOMException('Provider timed out', 'TimeoutError'))
       .mockRejectedValueOnce(new DOMException('Provider timed out', 'TimeoutError'));
-    expect((await unlock(6).expect(503)).body.message).toContain('Ollama took too long to respond');
+    expect((await unlock(2).expect(503)).body.message).toContain('Ollama took too long to respond');
     expect((await restarted.get(url).set('Cookie', cookie)).body).toMatchObject({
-      completedIds: ['lesson-1', 'lesson-2', 'lesson-3', 'lesson-4', 'lesson-5'], nextBatchReady: true,
+      completedIds: ['lesson-1'], nextBatchReady: true,
     });
-    const [batch, duplicateBatch] = await Promise.all([unlock(6).expect(200), unlock(6).expect(200)]);
+    const [batch, duplicateBatch] = await Promise.all([unlock(2).expect(200), unlock(2).expect(200)]);
     expect(batch.body).toEqual(duplicateBatch.body);
     expect(generate).toHaveBeenCalledTimes(5);
-    expect(batch.body.lessons).toHaveLength(10);
-    expect(batch.body).toMatchObject({ nextBatchReady: false, batchStart: 5, nextLessonId: 'lesson-6' });
-    for (let lesson = 6; lesson <= 22; lesson++) {
-      if ([11, 16, 21].includes(lesson)) {
+    expect(batch.body.lessons).toHaveLength(2);
+    expect(batch.body).toMatchObject({ nextBatchReady: false, batchStart: 1, nextLessonId: 'lesson-2' });
+    expect((await restarted.post(url + '/study-plan').set('Cookie', cookie).send({}).expect(200)).body)
+      .toMatchObject({ source: 'built-in', steps: [{ lessonId: 'lesson-2' }, { lessonId: 'lesson-2' }, { lessonId: 'lesson-2' }] });
+    for (let lesson = 2; lesson <= 22; lesson++) {
+      if (lesson > 2) {
         const unlocked = await unlock(lesson).expect(200);
-        expect(unlocked.body.lessons).toHaveLength(Math.min(lesson + 4, 22));
+        expect(unlocked.body.lessons).toHaveLength(lesson);
       }
       await complete(lesson).expect(200);
     }
@@ -632,13 +674,44 @@ describe('custom subjects', () => {
     expect((await quiz().expect(200)).body.score).toBe(3);
     const dashboard = await restarted.get('/api/dashboard').set('Cookie', cookie).expect(200);
     expect(dashboard.body.classrooms).toMatchObject([{ id: course.id, bestScore: 3, isComplete: true }]);
+    const db = new DatabaseSync(path);
+    try {
+      db.prepare('INSERT INTO study_reminders (classroom_id, reminder_time) VALUES (?, ?)').run(course.id, '09:00');
+      db.prepare('INSERT INTO reminder_deliveries VALUES (?, ?, 1, 0, 0, NULL)').run(course.id, '2026-12-12');
+    } finally {
+      db.close();
+    }
+    await restarted.put(url + '/archive').set('Cookie', cookie).send({ archived: true }).expect(200);
+    await restarted.delete(url).set('Cookie', cookie).expect(204);
+    await restarted.get(url).set('Cookie', cookie).expect(404);
+    const afterDelete = await restarted.get('/api/dashboard').set('Cookie', cookie).expect(200);
+    expect(afterDelete.body.classrooms).toEqual([]);
+    expect(afterDelete.body.days).toEqual(Array.from({ length: 7 }, () => expect.objectContaining({ lessons: 0, quizzes: 0 })));
+  });
+
+  it('lets the owner discard a draft and regenerate the same subject', async () => {
+    let now = Date.now();
+    const server = await start(undefined, ':memory:', () => new Date(now), {
+      provider: 'ollama', generate: async (request) => courseDraft(request),
+    });
+    const cookie = await signUp(server);
+    const create = () => server.post('/api/classrooms/custom').set('Cookie', cookie).send(customInput).expect(201);
+    const { body: draft } = await create();
+    const url = '/api/classrooms/' + draft.id;
+    await server.delete(url).set('Cookie', cookie).expect(204);
+    await server.get(url).set('Cookie', cookie).expect(404);
+    await server.post(url + '/add').set('Cookie', cookie).send({}).expect(404);
+    now += 30_000;
+    const { body: replacement } = await create();
+    expect(replacement.id).not.toBe(draft.id);
+    expect(replacement.draft).toBe(true);
   });
 
   it('leaves no partial classroom after invalid generation and accepts a retry', async () => {
     let now = Date.parse('2026-12-12T10:00:00Z');
     const generate = vi.fn(async (request: Parameters<StudyAI['generate']>[0]) => courseDraft(request))
-      .mockResolvedValueOnce({ ...roadmapDraft, topics: [{ title: 'Invalid topic', parent: 1 }, ...roadmapDraft.topics.slice(1)] })
-      .mockResolvedValueOnce({ ...roadmapDraft, topics: [{ title: 'Invalid topic', parent: 1 }, ...roadmapDraft.topics.slice(1)] });
+      .mockResolvedValueOnce({ ...roadmapDraft, topics: [{ title: 'Invalid topic', parent: 1, sections: sectionTitles }, ...roadmapDraft.topics.slice(1)] })
+      .mockResolvedValueOnce({ ...roadmapDraft, topics: [{ title: 'Invalid topic', parent: 1, sections: sectionTitles }, ...roadmapDraft.topics.slice(1)] });
     const server = await start(undefined, ':memory:', () => new Date(now), { provider: 'ollama', generate });
     const cookie = await signUp(server);
     const create = () => server.post('/api/classrooms/custom').set('Cookie', cookie).send(customInput);
@@ -657,12 +730,33 @@ describe('custom subjects', () => {
     const cookie = await signUp(server);
     const created = await server.post('/api/classrooms/custom').set('Cookie', cookie).send(customInput).expect(201);
     expect(created.body.totalLessons).toBe(22);
-    expect(created.body.lessons).toHaveLength(5);
+    expect(created.body.lessons).toHaveLength(1);
     expect(generate.mock.calls.map(([request]) => request.name))
-      .toEqual(['course_roadmap', 'course_lessons', 'course_lessons']);
+      .toEqual(['course_roadmap', 'course_lesson', 'course_lesson']);
   });
 
-  it('reuses the saved classroom when two requests for the same topic finish out of order', async () => {
+  it('lets a focused subject use one lesson with three review questions', async () => {
+    const generate = vi.fn(async (request: Parameters<StudyAI['generate']>[0]) => {
+      if (request.name === 'course_roadmap') return { ...roadmapDraft, topics: roadmapDraft.topics.slice(0, 1) };
+      if (request.name === 'course_quiz') return {
+        questions: legacyOutline.lessons.map(({ question }) => ({ ...question, topicId: 'lesson-1' })),
+      };
+      return courseDraft(request);
+    });
+    const server = await start(undefined, ':memory:', undefined, { provider: 'ollama', generate });
+    const cookie = await signUp(server);
+    const { body: classroom } = await server.post('/api/classrooms/custom').set('Cookie', cookie).send(customInput).expect(201);
+    expect(classroom.totalLessons).toBe(1);
+    const url = '/api/classrooms/' + classroom.id;
+    await server.post(url + '/add').set('Cookie', cookie).send({}).expect(200);
+    await server.put(url + '/lessons/lesson-1/completion').set('Cookie', cookie).send({}).expect(200);
+    const quiz = await server.post(url + '/final-quiz').set('Cookie', cookie).send({}).expect(200);
+    expect(quiz.body.quiz.map(({ lessonId }: { lessonId: string }) => lessonId)).toEqual(['lesson-1', 'lesson-1', 'lesson-1']);
+    const grade = await server.post(url + '/quiz-attempts').set('Cookie', cookie).send({ answers: [1, 2, 0] }).expect(200);
+    expect(grade.body.score).toBe(3);
+  });
+
+  it('reuses the draft when two requests for the same topic finish out of order', async () => {
     let now = Date.parse('2026-12-12T10:00:00Z');
     const started = Promise.withResolvers<void>();
     const firstOutline = Promise.withResolvers<typeof roadmapDraft>();
@@ -678,6 +772,8 @@ describe('custom subjects', () => {
     now += 30_000;
     const second = await Promise.resolve(create()).finally(() => firstOutline.resolve(roadmapDraft));
     expect((await first).body.id).toBe(second.body.id);
+    expect((await server.get('/api/classrooms').set('Cookie', cookie).expect(200)).body).toHaveLength(0);
+    await server.post(`/api/classrooms/${second.body.id}/add`).set('Cookie', cookie).send({}).expect(200);
     expect((await server.get('/api/classrooms').set('Cookie', cookie).expect(200)).body).toHaveLength(1);
   });
 });

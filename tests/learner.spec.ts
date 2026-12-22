@@ -18,7 +18,7 @@ test('prefills a custom subject from search and preserves the form when AI is un
   await expect(form.getByLabel('Subject name')).toHaveValue('Digital photography');
   await form.getByLabel('What do you want to learn?').fill('Learn to photograph moving subjects');
   await form.getByLabel('Daily study time').selectOption('15');
-  await form.getByRole('button', { name: 'Generate classroom' }).click();
+  await form.getByRole('button', { name: 'Generate course' }).click();
   await expect(form.getByRole('alert')).toContainText('An AI provider must be configured');
   await expect(form.getByLabel('Daily study time')).toHaveValue('15');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
@@ -31,6 +31,8 @@ test('studies Python and sees persisted activity on the dashboard', async ({ pag
   await page.getByRole('link', { name: 'Explore courses' }).click();
   await expect(page.getByRole('heading', { name: 'Explore courses' })).toBeVisible();
   await expect(page.locator('.course-card')).toHaveCount(10);
+  await expect(page.locator('.course-card').getByText('Example course', { exact: true })).toHaveCount(10);
+  await expect(page.locator('.course-card').getByText('3 lessons', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Start Python' }).click();
   await page.getByLabel('What do you want to learn?').fill('Write a short automation script');
   await page.getByRole('button', { name: 'Create classroom' }).click();

@@ -29,13 +29,15 @@ To develop with live reload, run `npm run dev` from the project root. This start
 
 Use **Search courses** and the category filters in the catalog. In a classroom, **Edit settings** changes the goal or daily study time while keeping completed lessons and quiz scores. Changes to those settings or lesson progress clear the saved plan so you can generate one for your next session.
 
-For topics outside the catalog, sign in and open **Courses → Add custom subject**. Enter your goal and daily study time, then select **Generate classroom**. The AI provider creates a roadmap sized to the subject and writes the first five lessons. The **Topic flowchart** shows all headings, with arrows from each topic to its subtopics. Each generated lesson includes an explanation, a worked example, and a practice exercise. Saved classrooms are searchable in **Custom subjects**.
+For topics outside the catalog, sign in and open **Courses → Add custom subject**. Enter your goal and daily study time, then select **Generate course**. The AI provider groups related basics into sections and plans lessons around meaningful skills. Review the full roadmap and first lesson in the draft. Select **Add to classroom** to start studying and make the course appear in **Courses → Custom subjects** and on the dashboard. Each new lesson includes explanations and key points, a worked example, a practice exercise, and a way to check your work.
 
-Mark each lesson complete to open the next one. When you finish the current batch, select **Unlock next 5 lessons** to generate the next batch, or all remaining lessons if fewer than five are left. After the final lesson, open the quiz page and select **Generate final quiz**. Older custom classrooms can use **Expand roadmap** to add topics while keeping the original lessons, progress, and quiz scores.
+Mark a lesson complete and select **Unlock next lesson** when the next lesson needs to be written. After the last lesson, open the quiz page and select **Generate final quiz**. In an older custom classroom, **Improve remaining roadmap** reorganizes topics whose lessons haven’t been written yet. Open an existing short lesson and select **Generate a detailed lesson** to expand it in place. These actions preserve saved progress.
 
 When AI is unavailable, you can open saved classrooms and generate built-in study plans for their lessons.
 
 Use **Archive classroom** to put a course aside. Its lessons remain readable, and its study history stays on your dashboard. To resume, open **Dashboard → Archived**, select the classroom, and click **Restore classroom**. After a quiz, the feedback links take you to the lessons for questions you missed.
+
+Use **Delete draft** to discard a generated preview. Use **Delete course** on an added custom classroom to permanently remove its lessons, progress, quiz results, and reminders. Both options ask you to confirm.
 
 ## Read your dashboard
 
@@ -82,7 +84,7 @@ NVIDIA developer access is subject to your account's available quota and terms. 
 
 1. Create an API key in OpenRouter. [OpenRouter API keys](https://openrouter.ai/settings/keys)
 2. Add `OPENROUTER_API_KEY=your_openrouter_key` to your existing `.env` next to `package.json`. For deployment, set it as a secret on the backend host. Keep the key private.
-3. Restart LearnMate and select **Generate study plan** in a classroom or **Generate classroom** for a custom subject. Plans returned by the model are marked **AI-generated plan**.
+3. Restart LearnMate and select **Generate study plan** in a classroom or **Generate course** for a custom subject. Plans returned by the model are marked **AI-generated plan**.
 
 Leave `NVIDIA_API_KEY` empty to select OpenRouter. LearnMate uses `meta/muse-ember-1.1:free` with a zero-price routing limit. The OpenRouter key takes priority over Ollama and OpenAI settings. Students use a browser, and requests share the server's OpenRouter quota. The backend needs HTTPS access to `openrouter.ai`. [Muse Ember 1.1 free route](https://openrouter.ai/meta/muse-ember-1.1:free) · [OpenRouter rate limits](https://openrouter.ai/docs/api/reference/limits)
 

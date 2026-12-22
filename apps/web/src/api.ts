@@ -10,6 +10,7 @@ export interface Classroom {
   goal: string;
   dailyMinutes: number;
   archived: boolean;
+  draft: boolean;
   completedIds: string[];
   totalLessons: number;
   bestScore: number | null;
@@ -23,6 +24,12 @@ interface LessonTitle {
 }
 export type Lesson = LessonTitle & ({ locked: true } | {
   locked: false; explanation: string; example: string; practice: string;
+  guide?: {
+    sections: { heading: string; explanation: string; points: { label: string; detail: string }[] }[];
+    exampleSteps: string[];
+    practiceSteps: string[];
+    check: string;
+  };
 });
 export interface CourseModule { title: string; outcome: string; lessonIds: string[] }
 export interface CourseTopic { id: string; title: string; parentId: string | null }
@@ -37,6 +44,7 @@ export interface Detail extends Classroom {
   roadmap: CourseTopic[] | null;
   batchStart: number;
   nextBatchSize: number;
+  canReplan: boolean;
   quizLocked: boolean;
   quiz: { lessonId: string; title: string; question: { text: string; choices: string[] } }[];
   plan: StudyPlan | null;
@@ -61,15 +69,16 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(path: string, options?: { method: 'POST' | 'PUT'; body?: object }): Promise<T> {
+export async function api<T>(path: string, options?: { method: 'POST' | 'PUT' | 'DELETE'; body?: object }): Promise<T> {
   const response = await fetch(`/api${path}`, options && {
     method: options.method,
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(options.body ?? {}),
+    body: options.method === 'DELETE' ? undefined : JSON.stringify(options.body ?? {}),
   });
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { message?: string } | null;
     throw new ApiError(body?.message ?? 'Something went wrong. Try again.', response.status);
   }
+  if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
