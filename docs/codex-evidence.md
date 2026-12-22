@@ -138,6 +138,22 @@ The user asked to remove the three-minute course deadline, show the full set of 
 
 The API tests exercised a 22-topic course through the final quiz, checked that retries preserve completed lessons, and verified an existing classroom could expand without losing its original lessons or quiz history. Chromium created a 23-topic painting roadmap and studied all five batches, including a three-lesson final batch. A simulated NVIDIA HTTP 504 reproduced the failed unlock and verified that the browser could retry and continue with its saved progress. The diagram fit within the page at widths from 320px to 1440px. The verification used a simulated NVIDIA API. The change was made on top of `8da62b4`.
 
+## Detailed lessons generated individually
+
+The user asked for more explanatory lessons across custom subjects and wanted setup topics grouped together. The roadmap prompt now plans around distinct learning outcomes and puts related basics into sections within a lesson. The lesson prompt asks for full explanations, labeled points, examples, and a way to check practice results. It calls out comparisons of types and techniques explicitly. The provider receives one lesson per request. Older classrooms can improve saved short lessons and replan the topics whose lessons have yet to be generated. [Roadmap and lesson prompts](../apps/api/src/custom-course.ts)
+
+The API tests checked sequential unlocking, timeout retries, stable progress when updating older courses, and a quiz for a one-lesson course. Chromium verified an example with supplies, setup, and five individually explained types of paint on one page. It also verified generating the next lesson and reloading it. The check used a simulated provider response. These changes are based on `c23e766`.
+
+## Course drafts and deletion
+
+The user asked for generated courses to appear in Courses only after adding them to a classroom and for an option to delete them. A generated course opens in a private preview. **Add to classroom** makes the course visible in Courses and on the dashboard. The database migration keeps earlier classrooms visible. Drafts and added custom courses each have a delete confirmation. After confirmation, the server removes the custom course and its related study data in a transaction.
+
+API checks cover draft persistence, ownership, adding a draft twice, deleting archived progress and reminders, and regenerating a previously deleted topic. The browser check used simulated AI to verify the preview, visibility before and after adding, cancelling deletion, and deleting both an added course and a draft. This work builds on `c23e766` and the detailed-lesson changes in the same checkout.
+
+## Example course cards
+
+The user asked to present the built-in subjects as examples and remove the “3 lessons” text. The Courses page labels all ten built-in cards **Example course**. The Chromium catalog check verifies both the labels and the absence of the old text.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

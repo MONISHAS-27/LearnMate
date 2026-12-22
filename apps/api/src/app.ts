@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import {
-  BadRequestException, Body, Controller, Get, HttpCode, Inject, Module,
+  BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, Module,
   Param, Post, Put, Query, Req, Res,
 } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
@@ -104,6 +104,20 @@ class LearningController {
     return this.learning.createCustom(account.session_id, validate(customClassroomInput, body));
   }
 
+  @Post('classrooms/:id/add')
+  @HttpCode(200)
+  addCustom(@Req() req: Request, @Param('id') id: string) {
+    const account = this.accounts.require(requestCookie(req, AUTH_COOKIE));
+    return this.learning.addCustom(account.session_id, id);
+  }
+
+  @Delete('classrooms/:id')
+  @HttpCode(204)
+  deleteCustom(@Req() req: Request, @Param('id') id: string) {
+    const account = this.accounts.require(requestCookie(req, AUTH_COOKIE));
+    this.learning.deleteCustom(account.session_id, id);
+  }
+
   @Post('classrooms/:id/expand')
   @HttpCode(200)
   expandCustom(@Req() req: Request, @Param('id') id: string) {
@@ -116,6 +130,13 @@ class LearningController {
   unlockBatch(@Req() req: Request, @Param('id') id: string, @Body() body: unknown) {
     const account = this.accounts.require(requestCookie(req, AUTH_COOKIE));
     return this.learning.unlockBatch(account.session_id, id, validate(lessonBatchInput, body).lessonId);
+  }
+
+  @Post('classrooms/:id/lessons/:lessonId/improve')
+  @HttpCode(200)
+  improveLesson(@Req() req: Request, @Param('id') id: string, @Param('lessonId') lessonId: string) {
+    const account = this.accounts.require(requestCookie(req, AUTH_COOKIE));
+    return this.learning.improveLesson(account.session_id, id, lessonId);
   }
 
   @Post('classrooms/:id/final-quiz')

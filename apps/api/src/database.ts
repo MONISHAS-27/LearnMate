@@ -54,6 +54,7 @@ export function openDatabase(path: string) {
       goal TEXT NOT NULL,
       daily_minutes INTEGER NOT NULL CHECK (daily_minutes IN (15, 30, 45)),
       created_at TEXT NOT NULL,
+      draft INTEGER NOT NULL DEFAULT 0 CHECK (draft IN (0, 1)),
       UNIQUE (session_id, subject_id)
     );
     CREATE TABLE IF NOT EXISTS custom_subjects (
@@ -115,6 +116,10 @@ export function openDatabase(path: string) {
     const columns = db.prepare('PRAGMA table_info(accounts)').all();
     if (!columns.some(({ name }) => name === 'display_name')) {
       db.exec('ALTER TABLE accounts ADD COLUMN display_name TEXT');
+    }
+    const classroomColumns = db.prepare('PRAGMA table_info(classrooms)').all();
+    if (!classroomColumns.some(({ name }) => name === 'draft')) {
+      db.exec('ALTER TABLE classrooms ADD COLUMN draft INTEGER NOT NULL DEFAULT 0 CHECK (draft IN (0, 1))');
     }
     db.exec('COMMIT');
   } catch (error) {
