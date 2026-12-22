@@ -3,11 +3,12 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { StudyAI } from './ai';
 import { activityDays, indiaDay } from './database';
-import { subjects, subjectSummary, type CourseTopic, type CustomSubject, type Subject } from './curriculum';
+import { subjects, subjectSummary, type CourseLesson, type CourseTopic, type CustomSubject, type Subject } from './curriculum';
 import {
   CourseGenerationError, generateFinalQuiz, generateRoadmap, writeLesson, type CustomCourseInput,
 } from './custom-course';
 import { makePlan, type PlanInput, type Planner, type StudyPlan } from './planner';
+import { LessonReferenceLookup } from './lesson-references';
 
 export interface ClassroomRow {
   id: string;
@@ -21,6 +22,16 @@ export interface ClassroomRow {
 type ClassroomSettings = { goal: string; dailyMinutes: number };
 type CourseUpdate = { subject: CustomSubject; plan?: StudyPlan };
 type PreparedLesson = Awaited<ReturnType<typeof writeLesson>>;
+type LessonHighlight = { block: string; start: number; end: number; text: string };
+
+function highlightBlockText(lesson: unknown, block: string) {
+  let value = lesson;
+  for (const part of block.split('.')) {
+    if (typeof value !== 'object' || value === null || !Object.hasOwn(value, part)) return;
+    value = (value as Record<string, unknown>)[part];
+  }
+  return typeof value === 'string' ? value : undefined;
+}
 
 const classroomSelect = `
   SELECT c.*, a.classroom_id IS NOT NULL AS archived FROM classrooms c
@@ -41,8 +52,11 @@ function quizQuestions(subject: Subject) {
 export class Learning {
   private courseUpdates = new Map<string, { operation: string; result: Promise<ReturnType<Learning['detail']>> }>();
   private preparingLessons = new Map<string, Promise<PreparedLesson>>();
+  private references: LessonReferenceLookup;
 
-  constructor(private db: DatabaseSync, private planner?: Planner, private clock = () => new Date(), private ai?: StudyAI) {}
+  constructor(private db: DatabaseSync, private planner?: Planner, private clock = () => new Date(), private ai?: StudyAI) {
+    this.references = new LessonReferenceLookup(ai);
+  }
 
   get aiAvailable() {
     return Boolean(this.ai);
@@ -398,6 +412,7 @@ export class Learning {
     const focusId = summary.nextLessonId ?? subject.lessons[0].id;
     const modules = subject.source === null ? subject.modules ?? null : null;
     const roadmap = subject.source === null ? subject.roadmap ?? null : null;
+    const lessons: CourseLesson[] = subject.lessons;
     const quizLocked = Boolean((modules || roadmap) && summary.nextLessonId);
     return {
       ...summary,
@@ -409,8 +424,11 @@ export class Learning {
       batchStart: subject.source === null ? subject.batchStart ?? 0 : 0,
       nextBatchSize: roadmap && roadmap.length > subject.lessons.length ? 1 : 0,
       canReplan: Boolean(roadmap && subject.source === null && !subject.detailedRoadmap && roadmap.length > subject.lessons.length),
-      lessons: subject.lessons.map(({ question, ...lesson }) => lessonUnlocked(lesson.id, summary)
-        ? { ...lesson, locked: false as const, question: question && { text: question.text, choices: question.choices } }
+      lessons: lessons.map(({ question, referenceUrls, ...lesson }) => lessonUnlocked(lesson.id, summary)
+        ? {
+          ...lesson, locked: false as const, question: question && { text: question.text, choices: question.choices },
+          hasReferences: Boolean(referenceUrls?.length ?? this.aiAvailable),
+        }
         : { id: lesson.id, title: lesson.title, locked: true as const }),
       quizLocked,
       quiz: quizLocked ? [] : quizQuestions(subject).map(({ lessonId, question }) => ({
@@ -436,6 +454,47 @@ export class Learning {
       ON CONFLICT(classroom_id, lesson_id) DO NOTHING
     `).run(id, lessonId, this.clock().toISOString());
     return this.summary(row, subject);
+  }
+
+  lessonHighlights(sessionId: string, id: string, lessonId: string, highlights?: LessonHighlight[]) {
+    const row = this.savedClassroom(sessionId, id);
+    const subject = this.subject(row);
+    const lesson = subject.lessons.find((item) => item.id === lessonId);
+    if (!lesson) throw new NotFoundException('Lesson not found.');
+    if (!lessonUnlocked(lessonId, this.summary(row, subject))) throw new ConflictException('Unlock this lesson first.');
+    if (highlights) {
+      if (highlights.some(({ block, start, end, text }) => highlightBlockText(lesson, block)?.slice(start, end) !== text)) {
+        throw new ConflictException('The lesson text changed. Reload the lesson and select the text again.');
+      }
+      this.db.exec('BEGIN IMMEDIATE');
+      try {
+        const save = this.db.prepare(`
+          INSERT INTO lesson_highlights (classroom_id, lesson_id, block, start_offset, end_offset, selected_text)
+          VALUES (?, ?, ?, ?, ?, ?)
+          ON CONFLICT (classroom_id, lesson_id, block, start_offset, end_offset)
+          DO UPDATE SET selected_text = excluded.selected_text
+        `);
+        for (const { block, start, end, text } of highlights) save.run(id, lessonId, block, start, end, text);
+        this.db.exec('COMMIT');
+      } catch (error) {
+        this.db.exec('ROLLBACK');
+        throw error;
+      }
+    }
+    return this.db.prepare(`
+      SELECT block, start_offset AS start, end_offset AS "end", selected_text AS text
+      FROM lesson_highlights WHERE classroom_id = ? AND lesson_id = ?
+      ORDER BY block, start_offset, end_offset
+    `).all(id, lessonId) as unknown as LessonHighlight[];
+  }
+
+  lessonReferences(sessionId: string, id: string, lessonId: string) {
+    const row = this.classroom(sessionId, id);
+    const subject = this.subject(row);
+    const lesson = subject.lessons.find((item) => item.id === lessonId);
+    if (!lesson) throw new NotFoundException('Lesson not found.');
+    if (!lessonUnlocked(lessonId, this.summary(row, subject))) throw new ConflictException('Unlock this lesson first.');
+    return this.references.get(id, subject.title, lesson);
   }
 
   submitQuiz(sessionId: string, id: string, answers: number[]) {

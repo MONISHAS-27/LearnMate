@@ -100,6 +100,31 @@ describe('curriculum and learning API', () => {
     expect(repeat.body.id).toBe(id);
   });
 
+  it('persists private highlights for readable lessons and validates the selected text', async () => {
+    temp = mkdtempSync(join(tmpdir(), 'learnmate-highlights-'));
+    const path = join(temp, 'test.sqlite');
+    const server = await start(undefined, path);
+    const { id, cookie } = await createPython(server);
+    const account = await signUp(server, cookie);
+    const classroom = `/api/classrooms/${id}`;
+    const highlights = classroom + '/lessons/python-1/highlights';
+    const selection = { block: 'explanation', start: 2, end: 10, text: 'variable' };
+    await server.get(highlights).expect(404);
+    await server.post(highlights).send({ highlights: [selection] }).expect(404);
+    await server.get(classroom + '/lessons/python-2/highlights').set('Cookie', account).expect(409);
+    await server.post(highlights).set('Cookie', account).send({ highlights: [{ ...selection, block: 'question.answer' }] }).expect(400);
+    await server.post(highlights).set('Cookie', account).send({ highlights: [{ ...selection, text: 'constant' }] }).expect(409);
+    const saved = await server.post(highlights).set('Cookie', account).send({ highlights: [selection] }).expect(200);
+    expect(saved.body).toEqual([selection]);
+    const repeated = await server.post(highlights).set('Cookie', account).send({ highlights: [selection] }).expect(200);
+    expect(repeated.body).toEqual([selection]);
+    await app!.close();
+    app = undefined;
+    const restarted = await start(undefined, path);
+    const reopened = await restarted.get(highlights).set('Cookie', account).expect(200);
+    expect(reopened.body).toEqual([selection]);
+  });
+
   it('persists progress and counts only the first completion and pass across India-time midnight', async () => {
     temp = mkdtempSync(join(tmpdir(), 'learnmate-test-'));
     const path = join(temp, 'test.sqlite');
@@ -559,6 +584,48 @@ it('explains a retired NVIDIA endpoint and saves no partial classroom', async ()
 });
 
 describe('custom subjects', () => {
+  it('returns only available GeeksforGeeks pages suggested for an unlocked lesson', async () => {
+    const valid = 'https://www.geeksforgeeks.org/digital-camera-exposure/';
+    const missing = 'https://www.geeksforgeeks.org/missing-article/';
+    const redirect = 'https://www.geeksforgeeks.org/redirecting-article/';
+    const generate = vi.fn(async (request: Parameters<StudyAI['generate']>[0]) => {
+      if (request.name === 'lesson_references') return { references: [valid, 'https://example.test/unrelated'] };
+      return { ...courseDraft(request), ...(request.name === 'course_lesson' && { references: [valid, missing, redirect] }) };
+    });
+    const fetchArticle = vi.fn(async (url: URL) => {
+      if (url.href === valid) return new Response('<html><title>Camera Exposure | GeeksforGeeks</title></html>', {
+        headers: { 'Content-Type': 'text/html' },
+      });
+      if (url.href === redirect) return new Response(null, { status: 302, headers: { Location: 'https://example.test/unrelated' } });
+      return new Response(null, { status: 404 });
+    });
+    vi.stubGlobal('fetch', fetchArticle);
+    try {
+      const server = await start(undefined, ':memory:', undefined, { provider: 'nvidia', generate });
+      const cookie = await signUp(server);
+      const { body } = await server.post('/api/classrooms/custom').set('Cookie', cookie).send(customInput).expect(201);
+      const classroom = '/api/classrooms/' + body.id;
+      const references = classroom + '/lessons/lesson-1/references';
+      expect(body.lessons[0]).toMatchObject({ hasReferences: true });
+      expect(body.lessons[0].referenceUrls).toBeUndefined();
+      expect(fetchArticle).not.toHaveBeenCalled();
+      await server.get(references).expect(404);
+      const result = await server.get(references).set('Cookie', cookie).expect(200);
+      expect(result.body).toEqual([{ title: 'Camera Exposure', url: valid }]);
+      expect(fetchArticle.mock.calls.map(([url]) => url.href)).toEqual([valid, missing, redirect]);
+      expect((await server.get(references).set('Cookie', cookie).expect(200)).body).toEqual(result.body);
+      expect(fetchArticle).toHaveBeenCalledTimes(3);
+      expect(generate).toHaveBeenCalledTimes(2);
+      const example = await createPython(server);
+      const older = await server.get(`/api/classrooms/${example.id}/lessons/python-1/references`).set('Cookie', example.cookie).expect(200);
+      expect(older.body).toEqual(result.body);
+      expect(generate).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'lesson_references' }));
+      expect(fetchArticle).toHaveBeenCalledTimes(4);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('expands a legacy course in place and preserves its original lessons and history', async () => {
     temp = mkdtempSync(join(tmpdir(), 'learnmate-expand-'));
     const path = join(temp, 'learnmate.sqlite');
@@ -684,6 +751,10 @@ describe('custom subjects', () => {
     expect(added.body).toEqual({ ...course, draft: false });
     expect(addedAgain.body).toEqual(added.body);
     expect((await restarted.get('/api/classrooms').set('Cookie', cookie).expect(200)).body).toMatchObject([{ id: course.id, draft: false }]);
+    const selected = { block: 'guide.sections.0.points.0.label', start: 0, end: 7, text: 'Control' };
+    const highlighted = await restarted.post(url + '/lessons/lesson-1/highlights').set('Cookie', cookie)
+      .send({ highlights: [selected] }).expect(200);
+    expect(highlighted.body).toEqual([selected]);
     const complete = (number: number) => restarted.put(url + `/lessons/lesson-${number}/completion`).set('Cookie', cookie).send({});
     await complete(1).expect(200);
     const quiz = () => restarted.post(url + '/quiz-attempts').set('Cookie', cookie).send({ answers: [1, 2, 0] });

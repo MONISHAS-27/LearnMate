@@ -25,6 +25,7 @@ interface LessonTitle {
 }
 export type Lesson = LessonTitle & ({ locked: true } | {
   locked: false; explanation: string; example: string; practice: string;
+  hasReferences: boolean;
   guide?: {
     sections: { heading: string; explanation: string; points: { label: string; detail: string }[] }[];
     exampleSteps: string[];
@@ -32,6 +33,7 @@ export type Lesson = LessonTitle & ({ locked: true } | {
     check: string;
   };
 });
+export interface LessonReference { title: string; url: string }
 export interface CourseModule { title: string; outcome: string; lessonIds: string[] }
 export interface CourseTopic { id: string; title: string; parentId: string | null }
 export interface StudyPlan {
