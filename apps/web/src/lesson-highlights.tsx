@@ -4,34 +4,36 @@ import { api, type Lesson } from './api';
 import { useData } from './use-data';
 
 type ReadableLesson = Extract<Lesson, { locked: false }>;
-type Highlight = { block: string; start: number; end: number; text: string };
+type LessonHighlight = { block: string; start: number; end: number; text: string };
+type SelectedHighlight = { highlight: LessonHighlight; range: Range };
+const draftHighlightName = 'lesson-highlight-draft';
 
-function selectedHighlights(root: HTMLDivElement) {
-  const selection = window.getSelection();
-  if (!selection || selection.isCollapsed || !selection.rangeCount) return [];
-  const range = selection.getRangeAt(0);
+function selectedHighlights(root: HTMLDivElement, range: Range): SelectedHighlight[] {
   if (!root.contains(range.commonAncestorContainer)) return [];
   return Array.from(root.querySelectorAll<HTMLElement>('[data-highlight-block]')).flatMap((block) => {
     if (!range.intersectsNode(block)) return [];
     const source = block.textContent ?? '';
     const prefix = document.createRange();
     prefix.selectNodeContents(block);
+    const clipped = prefix.cloneRange();
     let start = 0;
     let end = source.length;
     if (block.contains(range.startContainer)) {
       prefix.setEnd(range.startContainer, range.startOffset);
       start = prefix.toString().length;
+      clipped.setStart(range.startContainer, range.startOffset);
     }
     if (block.contains(range.endContainer)) {
       prefix.setEnd(range.endContainer, range.endOffset);
       end = prefix.toString().length;
+      clipped.setEnd(range.endContainer, range.endOffset);
     }
     const text = source.slice(start, end);
-    return text.trim() ? [{ block: block.dataset.highlightBlock!, start, end, text }] : [];
+    return text.trim() ? [{ highlight: { block: block.dataset.highlightBlock!, start, end, text }, range: clipped }] : [];
   });
 }
 
-function HighlightedText({ block, text, highlights }: { block: string; text: string; highlights: Highlight[] }) {
+function HighlightedText({ block, text, highlights }: { block: string; text: string; highlights: LessonHighlight[] }) {
   const matching = highlights.filter(({ start, end, text: selected }) => text.slice(start, end) === selected)
     .sort((a, b) => a.start - b.start);
   const ranges: { start: number; end: number }[] = [];
@@ -50,8 +52,8 @@ function HighlightedText({ block, text, highlights }: { block: string; text: str
   </span>;
 }
 
-function LessonText({ lesson, highlights }: { lesson: ReadableLesson; highlights: Highlight[] }) {
-  const byBlock = new Map<string, Highlight[]>();
+function LessonText({ lesson, highlights }: { lesson: ReadableLesson; highlights: LessonHighlight[] }) {
+  const byBlock = new Map<string, LessonHighlight[]>();
   for (const highlight of highlights) {
     const blockHighlights = byBlock.get(highlight.block);
     if (blockHighlights) blockHighlights.push(highlight);
@@ -89,10 +91,12 @@ function LessonText({ lesson, highlights }: { lesson: ReadableLesson; highlights
 }
 
 function AnnotatedLesson({ lesson, path }: { lesson: ReadableLesson; path: string }) {
-  const saved = useData<Highlight[]>(path);
+  const saved = useData<LessonHighlight[]>(path);
   const content = useRef<HTMLDivElement>(null);
+  const previousSelections = useRef<SelectedHighlight[]>([]);
+  const activeSelection = useRef<{ anchor: Node | null; offset: number; pieces: SelectedHighlight[] } | null>(null);
   const [selecting, setSelecting] = useState(false);
-  const [pending, setPending] = useState<Highlight[]>([]);
+  const [pending, setPending] = useState<LessonHighlight[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
@@ -100,18 +104,38 @@ function AnnotatedLesson({ lesson, path }: { lesson: ReadableLesson; path: strin
   useEffect(() => {
     if (!selecting) return;
     function capture() {
-      const highlights = content.current ? selectedHighlights(content.current) : [];
-      // Preserve the selection when the learner moves focus to Save.
-      if (highlights.length) setPending(highlights);
+      const selection = window.getSelection();
+      const pieces = content.current && selection && !selection.isCollapsed && selection.rangeCount
+        ? selectedHighlights(content.current, selection.getRangeAt(0)) : [];
+      const previous = activeSelection.current;
+      // A drag can emit many updates with the same anchor. Keep its latest range until a new selection starts.
+      if (previous && (!pieces.length || previous.anchor !== selection?.anchorNode || previous.offset !== selection?.anchorOffset)) {
+        previousSelections.current.push(...previous.pieces);
+      }
+      activeSelection.current = pieces.length && selection
+        ? { anchor: selection.anchorNode, offset: selection.anchorOffset, pieces } : null;
+      const drafts = new Map([...previousSelections.current, ...pieces].map((item) => [
+        JSON.stringify(item.highlight), item,
+      ]));
+      setPending([...drafts.values()].map(({ highlight }) => highlight));
+      // Paint the drafts without changing the text nodes used by the browser's native selection.
+      if (typeof Highlight === 'function') {
+        CSS.highlights?.set(draftHighlightName, new Highlight(...[...drafts.values()].map(({ range }) => range)));
+      }
     }
     document.addEventListener('selectionchange', capture);
     capture();
-    return () => document.removeEventListener('selectionchange', capture);
+    return () => {
+      document.removeEventListener('selectionchange', capture);
+      CSS.highlights?.delete(draftHighlightName);
+    };
   }, [selecting]);
 
   function endSelection() {
     setSelecting(false);
     setPending([]);
+    previousSelections.current = [];
+    activeSelection.current = null;
     const selection = window.getSelection();
     if (selection?.anchorNode && content.current?.contains(selection.anchorNode)) selection.removeAllRanges();
   }
@@ -120,9 +144,9 @@ function AnnotatedLesson({ lesson, path }: { lesson: ReadableLesson; path: strin
     setSaving(true);
     setError('');
     try {
-      saved.update(await api<Highlight[]>(path, { method: 'POST', body: { highlights: pending } }));
+      saved.update(await api<LessonHighlight[]>(path, { method: 'POST', body: { highlights: pending } }));
       endSelection();
-      setStatus('Highlight saved.');
+      setStatus('Highlights saved.');
     } catch (failure) {
       setError((failure as Error).message);
     } finally {
@@ -142,10 +166,10 @@ function AnnotatedLesson({ lesson, path }: { lesson: ReadableLesson; path: strin
       </button>
       {selecting && <>
         <button className="button primary" disabled={!pending.length || saving} onClick={saveHighlight}>
-          {saving ? 'Saving…' : 'Save highlight'}
+          {saving ? 'Saving…' : 'Save highlights'}
         </button>
         <button className="button secondary" disabled={saving} onClick={() => { endSelection(); setError(''); }}>Cancel</button>
-        <p className="highlight-instruction">Select the words or sentences you want to highlight.</p>
+        <p className="highlight-instruction">Select words or sentences, then save them together.</p>
       </>}
       {status && <p className="highlight-instruction" role="status">{status}</p>}
       {error && <p className="error highlight-instruction" role="alert">{error}</p>}

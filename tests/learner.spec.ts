@@ -57,7 +57,7 @@ test('studies Python and sees persisted activity on the dashboard', async ({ pag
     selection.removeAllRanges();
     selection.addRange(range);
   });
-  await page.getByRole('button', { name: 'Save highlight', exact: true }).click();
+  await page.getByRole('button', { name: 'Save highlights', exact: true }).click();
   await expect(page.locator('mark.lesson-highlight')).toHaveText('variable');
   await page.getByRole('button', { name: 'Highlight', exact: true }).click();
   await page.locator('[data-highlight-block="explanation"]').evaluate((block) => {
@@ -69,11 +69,24 @@ test('studies Python and sees persisted activity on the dashboard', async ({ pag
     selection.removeAllRanges();
     selection.addRange(range);
   });
-  await page.getByRole('button', { name: 'Save highlight', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => CSS.highlights.get('lesson-highlight-draft')?.size)).toBe(1);
+  const example = page.locator('[data-highlight-block="example"]');
+  await example.scrollIntoViewIfNeeded();
+  const word = await example.evaluate((block) => {
+    const node = block.firstChild!;
+    const range = document.createRange();
+    range.setStart(node, 1);
+    range.setEnd(node, 2);
+    const rect = range.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  });
+  await page.mouse.dblclick(word.x, word.y);
+  await expect.poll(() => page.evaluate(() => CSS.highlights.get('lesson-highlight-draft')?.size)).toBe(2);
+  await page.getByRole('button', { name: 'Save highlights', exact: true }).click();
   const highlightedSentence = 'A variable is a name bound to a value.';
-  await expect(page.locator('mark.lesson-highlight')).toHaveText(highlightedSentence);
+  await expect(page.locator('mark.lesson-highlight')).toHaveText([highlightedSentence, 'minutes']);
   await page.reload();
-  await expect(page.locator('mark.lesson-highlight')).toHaveText(highlightedSentence);
+  await expect(page.locator('mark.lesson-highlight')).toHaveText([highlightedSentence, 'minutes']);
   await page.getByRole('button', { name: 'Mark complete and continue' }).click();
   await expect(page.getByRole('heading', { name: 'Conditions and loops' })).toBeVisible();
   await page.getByRole('link', { name: 'Python roadmap' }).click();

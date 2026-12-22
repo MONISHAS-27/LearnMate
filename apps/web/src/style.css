@@ -252,6 +252,7 @@ textarea { min-height: 80px; resize: vertical; }
 .lesson-highlight-tools [aria-pressed="true"] { background: #fff4ce; border-color: #ddc17b; color: #594018; }
 .highlight-instruction { flex-basis: 100%; font-size: 14px; }
 .lesson-highlight { background: #ffe699; color: #292014; border-radius: 2px; }
+::highlight(lesson-highlight-draft) { background-color: #ffe699; color: #292014; }
 .lesson-references { display: grid; gap: 7px; padding-top: 10px; border-top: 1px solid var(--line); }
 .lesson-references ul { display: grid; gap: 6px; }
 .lesson-references a { overflow-wrap: anywhere; }

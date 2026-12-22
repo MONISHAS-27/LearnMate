@@ -172,6 +172,8 @@ The user asked for a pen tool to select text and save it as a highlight. Learner
 
 The API checks verified private access, duplicate saves, persistence across a server restart, and saving text from an AI-generated lesson. Chromium highlighted a word, extended it to a full sentence, and showed the saved sentence after reloading. This work builds on `86d6390`.
 
+A follow-up asked for several words or lines to stay marked before saving. The lesson now keeps earlier selections visible while the learner chooses more text. **Save highlights** saves all the selections together. Chromium checks that a sentence in the explanation and a word in the code example are visible before saving and remain highlighted after reloading. The follow-up builds on `7fc7018`.
+
 ## GeeksforGeeks further reading
 
 The user asked for relevant GeeksforGeeks references at the bottom of lessons and confirmed that the AI should suggest them. New AI lessons save suggested URLs with the lesson. With a configured provider, older lessons can request suggestions in the background. LearnMate checks the article response and displays its page title. The original lesson opens independently of those checks.

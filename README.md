@@ -35,7 +35,7 @@ For topics outside the catalog, sign in and open **Courses → Add custom subjec
 
 While you read a custom lesson, LearnMate prepares the next one in the background. Mark the current lesson complete and select **Unlock next lesson** to open it. After the last lesson, open the quiz page and select **Generate final quiz**. In an older custom classroom, **Improve remaining roadmap** reorganizes topics whose lessons haven’t been written yet. Open an existing short lesson and select **Generate a detailed lesson** to expand it in place. These actions preserve saved progress.
 
-In a saved classroom, open a lesson and select **Highlight**. Select the words or sentences you want to keep and click **Save highlight**. Highlights appear when you reopen the same lesson.
+In a saved classroom, open a lesson and select **Highlight**. Select as many words or sentences as you want to keep, then click **Save highlights** to save them together. Highlights appear when you reopen the same lesson.
 
 When AI is configured, it can suggest relevant GeeksforGeeks articles. LearnMate checks the suggested pages from the server and displays available links under **Study more on GeeksforGeeks**. Lessons open while the links are being checked.
 
