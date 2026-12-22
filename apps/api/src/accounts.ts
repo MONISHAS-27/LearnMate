@@ -15,7 +15,7 @@ const resetCooldown = 60_000;
 const deriveKey = promisify(scrypt);
 
 type Credentials = { email: string; password: string };
-type AccountRow = { id: string; email: string; session_id: string; verified_at: number | null };
+type AccountRow = { id: string; email: string; display_name: string | null; session_id: string; verified_at: number | null };
 
 function digest(value: string) {
   return createHash('sha256').update(value).digest('hex');
@@ -40,7 +40,7 @@ export class Accounts {
   current(rawToken?: string) {
     if (!rawToken || !tokenPattern.test(rawToken)) return;
     return this.db.prepare(`
-      SELECT accounts.id, accounts.email, accounts.session_id, accounts.verified_at
+      SELECT accounts.id, accounts.email, accounts.display_name, accounts.session_id, accounts.verified_at
       FROM auth_sessions JOIN accounts ON accounts.id = auth_sessions.account_id
       WHERE auth_sessions.token_hash = ? AND auth_sessions.expires_at > ?
     `).get(digest(rawToken), this.clock().getTime()) as AccountRow | undefined;
@@ -54,9 +54,16 @@ export class Accounts {
 
   status(account?: AccountRow) {
     return {
-      account: account ? { id: account.id, email: account.email, emailVerified: account.verified_at !== null } : null,
+      account: account ? {
+        id: account.id, email: account.email, displayName: account.display_name, emailVerified: account.verified_at !== null,
+      } : null,
       mailConfigured: Boolean(this.mailer),
     };
+  }
+
+  updateDisplayName(account: AccountRow, displayName: string) {
+    this.db.prepare('UPDATE accounts SET display_name = ? WHERE id = ?').run(displayName, account.id);
+    return this.status({ ...account, display_name: displayName });
   }
 
   private session(account: AccountRow, passwordHash: string) {
@@ -83,15 +90,17 @@ export class Accounts {
     if (!row) throw new HttpException('Too many attempts. Please try again in 10 minutes.', HttpStatus.TOO_MANY_REQUESTS);
   }
 
-  async signUp({ email, password }: Credentials, address: string, guest?: string) {
+  async signUp({ email, password, displayName }: Credentials & { displayName?: string }, address: string, guest?: string) {
     this.limit(`signup:${address}`, 8);
     const passwordHash = await hashPassword(password);
     if (this.db.prepare('SELECT 1 FROM accounts WHERE email = ?').get(email)) {
       throw new ConflictException('This email is already registered. Sign in instead.');
     }
-    const account = { id: randomUUID(), email, session_id: this.learning.session(guest), verified_at: null };
-    this.db.prepare('INSERT INTO accounts (id, email, password_hash, session_id) VALUES (?, ?, ?, ?)')
-      .run(account.id, email, passwordHash, account.session_id);
+    const account = {
+      id: randomUUID(), email, display_name: displayName ?? null, session_id: this.learning.session(guest), verified_at: null,
+    };
+    this.db.prepare('INSERT INTO accounts (id, email, display_name, password_hash, session_id) VALUES (?, ?, ?, ?, ?)')
+      .run(account.id, email, account.display_name, passwordHash, account.session_id);
     return this.session(account, passwordHash);
   }
 
@@ -102,8 +111,9 @@ export class Accounts {
     const key = await deriveKey(password, salt, 64) as Buffer;
     const matches = timingSafeEqual(key, Buffer.from(expected, 'hex'));
     if (!account || !matches) throw new UnauthorizedException('The email or password is incorrect.');
-    // Re-read so a verification completed while scrypt was running is reflected in the response.
-    const current = this.db.prepare('SELECT id, email, session_id, verified_at FROM accounts WHERE id = ?').get(account.id) as AccountRow;
+    // Re-read the profile in case it changed while scrypt was running.
+    const current = this.db.prepare('SELECT id, email, display_name, session_id, verified_at FROM accounts WHERE id = ?')
+      .get(account.id) as AccountRow;
     const session = this.session(current, account.password_hash);
     this.signOut(previousToken);
     return session;

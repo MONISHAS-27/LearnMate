@@ -2,6 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import request from 'supertest';
 import { afterEach, expect, it } from 'vitest';
 import { createApp } from '../src/app';
@@ -49,9 +50,18 @@ it('creates a persistent account, claims existing guest data, and revokes the co
   expect((await secondBrowser.get('/api/diary/2026-12-08').expect(200)).body[0].note).toBe('My Java notes');
   await secondBrowser.get('/api/classrooms/' + room.body.id).expect(200);
   await app.close();
+  const legacyDatabase = new DatabaseSync(databasePath);
+  legacyDatabase.exec('ALTER TABLE accounts DROP COLUMN display_name');
+  legacyDatabase.close();
   app = await createApp({ quiet: true, databasePath });
   const restarted = request(app.getHttpServer());
   expect((await restarted.get('/api/auth/me').set('Cookie', accountCookie).expect(200)).body).toEqual(signedUp.body);
+  await restarted.put('/api/auth/profile').send({ displayName: 'Java Student' }).expect(401);
+  await restarted.put('/api/auth/profile').set('Cookie', accountCookie).send({ displayName: '   ' }).expect(400);
+  const profile = await restarted.put('/api/auth/profile').set('Cookie', accountCookie)
+    .send({ displayName: '  Java Student  ' }).expect(200);
+  expect(profile.body.account).toMatchObject({ id: signedUp.body.account.id, displayName: 'Java Student' });
+  expect((await restarted.post('/api/auth/signin').send(credentials).expect(200)).body).toEqual(profile.body);
   await restarted.post('/api/auth/signout').set('Cookie', accountCookie).send({}).expect(200);
   expect((await restarted.get('/api/auth/me').set('Cookie', accountCookie).expect(200)).body.account).toBeNull();
   await restarted.get('/api/classrooms/' + room.body.id).set('Cookie', accountCookie).expect(404);

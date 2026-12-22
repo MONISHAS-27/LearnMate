@@ -17,6 +17,7 @@ export function openDatabase(path: string) {
     CREATE TABLE IF NOT EXISTS accounts (
       id TEXT PRIMARY KEY,
       email TEXT NOT NULL UNIQUE,
+      display_name TEXT,
       password_hash TEXT NOT NULL,
       session_id TEXT NOT NULL UNIQUE REFERENCES sessions(id),
       verified_at INTEGER,
@@ -109,6 +110,18 @@ export function openDatabase(path: string) {
       DELETE FROM study_plans WHERE classroom_id = NEW.classroom_id;
     END;
   `);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const columns = db.prepare('PRAGMA table_info(accounts)').all();
+    if (!columns.some(({ name }) => name === 'display_name')) {
+      db.exec('ALTER TABLE accounts ADD COLUMN display_name TEXT');
+    }
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    db.close();
+    throw error;
+  }
   return db;
 }
 

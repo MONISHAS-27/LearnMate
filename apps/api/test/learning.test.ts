@@ -341,44 +341,65 @@ const legacyOutline = {
   ],
   firstSession: ['Read the aperture explanation.', 'Compare photos at two apertures.', 'Recall which aperture lets in more light.'],
 };
-const modules = [
-  { title: 'Camera foundations', outcome: 'Control basic exposure.', lessons: legacyOutline.lessons.map(({ question, ...lesson }) => lesson) },
-  ...[
-    { title: 'Core techniques', lessonTitles: ['Tracking focus', 'Panning', 'Timing a burst'] },
-    { title: 'Field practice', lessonTitles: ['Reading light', 'Composing motion', 'Choosing a viewpoint'] },
-    { title: 'Independent photo series', lessonTitles: ['Planning a shoot', 'Editing the series', 'Presenting the portfolio'] },
-  ].map(({ title, lessonTitles }) => ({
-    title, outcome: `Apply ${title.toLowerCase()} to a moving subject.`,
-    lessons: lessonTitles.map((lessonTitle) => ({
-      title: lessonTitle, explanation: `Learn how ${lessonTitle.toLowerCase()} changes the result.`,
+const additionalTopics = [
+  { title: 'Tracking focus', parent: 0 },
+  { title: 'Continuous autofocus', parent: 1 },
+  { title: 'Subject detection', parent: 1 },
+  { title: 'Panning', parent: 0 },
+  { title: 'Handheld stability', parent: 4 },
+  { title: 'Timing a burst', parent: 4 },
+  { title: 'Field practice', parent: 0 },
+  { title: 'Reading light', parent: 7 },
+  { title: 'Composing motion', parent: 7 },
+  { title: 'Choosing a viewpoint', parent: 7 },
+  { title: 'Independent photo series', parent: 0 },
+  { title: 'Planning a shoot', parent: 11 },
+  { title: 'Editing the series', parent: 11 },
+  { title: 'Presenting the portfolio', parent: 11 },
+  { title: 'Difficult lighting', parent: 0 },
+  { title: 'Indoor sports', parent: 15 },
+  { title: 'Night photography', parent: 15 },
+  { title: 'Focus and exposure review', parent: 0 },
+  { title: 'Reviewing missed shots', parent: 18 },
+];
+const roadmapDraft = {
+  description: legacyOutline.description,
+  topics: [
+    ...legacyOutline.lessons.map(({ title }, index) => ({ title, parent: index === 1 ? 1 : 0 })),
+    ...additionalTopics.map(({ title, parent }) => ({ title, parent: parent ? parent + legacyOutline.lessons.length : 0 })),
+  ],
+};
+function courseDraft({ name, input }: Pick<Parameters<StudyAI['generate']>[0], 'name' | 'input'>) {
+  const { existingLessons, topics } = input as { existingLessons?: string[]; topics?: { id: string; title: string }[] };
+  if (name === 'course_roadmap') {
+    return existingLessons?.length ? { ...roadmapDraft, topics: additionalTopics } : roadmapDraft;
+  }
+  if (name === 'course_quiz') {
+    return { questions: legacyOutline.lessons.map(({ question }, index) => ({ ...question, topicId: 'lesson-' + [1, 10, 22][index] })) };
+  }
+  if (name !== 'course_lessons' || !topics) throw new Error('Unexpected AI request: ' + name);
+  return {
+    lessons: topics.map(({ id, title }) => ({
+      topicId: id, explanation: `Learn how ${title.toLowerCase()} changes the result.`,
       example: 'Compare two frames of the same moving subject.', practice: 'Capture and compare two photos.',
     })),
-  })),
-];
-const customOutline = {
-  description: legacyOutline.description, modules, firstSession: legacyOutline.firstSession,
-  quiz: legacyOutline.lessons.map(({ question }, index) => ({ ...question, lessonNumber: [1, 2, 3][index] })),
-};
-const foundationDraft = {
-  description: customOutline.description, firstSession: customOutline.firstSession, modules: modules.slice(0, 2),
-};
-const applicationDraft = { modules: modules.slice(2), quiz: customOutline.quiz };
-const courseDraft = ({ name }: Parameters<StudyAI['generate']>[0]) =>
-  name === 'course_foundations' ? foundationDraft : applicationDraft;
+    firstSession: legacyOutline.firstSession,
+  };
+}
 
 describe('OpenRouter Muse Ember', () => {
   it.each([
     { name: 'a valid response', reply: 'valid', status: 200, planSource: 'ai', classroomStatus: 201 },
     { name: 'a rate-limited request', reply: 'limited', status: 429, planSource: 'built-in', classroomStatus: 503 },
     { name: 'a missing model response', reply: 'empty', status: 200, planSource: 'built-in', classroomStatus: 503 },
-    { name: 'a rate limit after the first draft', reply: 'late-limit', status: 200, planSource: 'ai', classroomStatus: 503 },
+    { name: 'a rate limit after the roadmap', reply: 'late-limit', status: 200, planSource: 'ai', classroomStatus: 503 },
   ])('uses the free route and handles $name', async ({ reply, status, planSource, classroomStatus }) => {
     const openRouter = vi.fn(async (_url: string, init: RequestInit) => {
       const payload = JSON.parse(String(init.body));
       const input = JSON.parse(payload.messages[1].content) as PlanInput;
       const name = payload.response_format.json_schema.name;
-      const output = name === 'study_plan' ? plannerSteps(input) : name === 'course_foundations' ? foundationDraft : applicationDraft;
-      if (reply === 'late-limit' && name === 'course_application') {
+      const output = name === 'study_plan' ? plannerSteps(input) : courseDraft({ name, input });
+      if (reply === 'late-limit' && name === 'course_lessons') {
         return Response.json({ error: { code: 429, message: 'Provider details that should stay private.' } });
       }
       return Response.json(
@@ -406,7 +427,7 @@ describe('OpenRouter Muse Ember', () => {
         expect(outline.body).toMatchObject({ subject: { title: customInput.title }, plan: { source: 'ai' } });
       } else {
         expect((await server.get('/api/classrooms').set('Cookie', account).expect(200)).body).toEqual([]);
-        expect(outline.body.message).toContain(reply === 'late-limit' ? 'applied lessons and final quiz' : 'foundations and core techniques');
+        expect(outline.body.message).toContain(reply === 'late-limit' ? 'lesson batch' : 'topic roadmap');
         expect(outline.body.message).toContain(reply === 'empty' ? 'incomplete or invalid' : 'credit or rate limit');
         expect(outline.body.message).not.toContain('Provider details');
       }
@@ -425,8 +446,8 @@ describe('OpenRouter Muse Ember', () => {
         expect(payload.models).toBeUndefined();
         names.push(payload.response_format.json_schema.name);
       }
-      const followUp = reply === 'limited' ? [] : [reply === 'empty' ? 'course_foundations' : 'course_application'];
-      expect(names).toEqual(['study_plan', 'course_foundations', ...followUp]);
+      const followUp = reply === 'limited' ? [] : [reply === 'empty' ? 'course_roadmap' : 'course_lessons'];
+      expect(names).toEqual(['study_plan', 'course_roadmap', ...followUp]);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -436,11 +457,11 @@ describe('OpenRouter Muse Ember', () => {
 it.each([
   { setting: undefined, model: 'nvidia/nemotron-3.5-super-vl-120b-a12b' },
   { setting: ' nvidia/nemotron-3.5-lightning-30b-a3b ', model: 'nvidia/nemotron-3.5-lightning-30b-a3b' },
-])('uses NVIDIA model $model for both drafts and validates fenced JSON', async ({ setting, model }) => {
+])('uses NVIDIA model $model for the roadmap and first batch without an app timeout', async ({ setting, model }) => {
   const fetchNvidia = vi.fn(async (_url: string, init: RequestInit) => {
     const payload = JSON.parse(String(init.body));
     const input = JSON.parse(payload.messages[1].content);
-    const draft = input.previousLessons.length ? applicationDraft : foundationDraft;
+    const draft = courseDraft({ name: input.topics ? 'course_lessons' : 'course_roadmap', input });
     const content = '```json\n' + JSON.stringify(draft) + '\n```';
     return Response.json({ choices: [{ message: { content } }] });
   });
@@ -450,11 +471,13 @@ it.each([
     const server = await start(undefined, ':memory:', undefined, ai);
     const cookie = await signUp(server);
     const result = await server.post('/api/classrooms/custom').set('Cookie', cookie).send(customInput).expect(201);
-    expect(result.body).toMatchObject({ totalLessons: 12, plan: { source: 'ai' } });
+    expect(result.body).toMatchObject({ totalLessons: 22, plan: { source: 'ai' } });
+    expect(result.body.lessons).toHaveLength(5);
     expect(fetchNvidia).toHaveBeenCalledTimes(2);
     for (const [url, init] of fetchNvidia.mock.calls) {
       expect(url).toBe('https://integrate.api.nvidia.com/v1/chat/completions');
       expect(init.headers).toEqual({ Authorization: 'Bearer test-nvidia-key', 'Content-Type': 'application/json' });
+      expect(init.signal).toBeUndefined();
       const payload = JSON.parse(String(init.body));
       expect(payload.model).toBe(model);
       expect(payload.messages[0].content).toContain('Return only JSON following this schema');
@@ -484,8 +507,7 @@ describe('custom subjects', () => {
   it('expands a legacy course in place and preserves its original lessons and history', async () => {
     temp = mkdtempSync(join(tmpdir(), 'learnmate-expand-'));
     const path = join(temp, 'learnmate.sqlite');
-    const generate = vi.fn(async (request: Parameters<StudyAI['generate']>[0]) =>
-      request.name === 'course_foundations' ? { ...foundationDraft, modules: [modules[1]] } : applicationDraft);
+    const generate = vi.fn(async (request: Parameters<StudyAI['generate']>[0]) => courseDraft(request));
     const server = await start(undefined, path, undefined, { provider: 'openrouter', generate });
     const cookie = await signUp(server);
     const other = await signUp(server, undefined, 'other@example.test');
@@ -511,14 +533,18 @@ describe('custom subjects', () => {
     await server.post(url + '/expand').set('Cookie', other).send({}).expect(404);
     const expanded = await server.post(url + '/expand').set('Cookie', cookie).send({}).expect(200);
     expect(expanded.body).toMatchObject({
-      id, completedIds: ['lesson-1'], nextLessonId: 'lesson-2', totalLessons: 12, bestScore: 3, quizLocked: true,
+      id, completedIds: ['lesson-1'], nextLessonId: 'lesson-2', totalLessons: 22, bestScore: 3, quizLocked: true,
     });
     expect(expanded.body.lessons[0]).toMatchObject({ title: legacyOutline.lessons[0].title, explanation: legacyOutline.lessons[0].explanation });
-    expect(expanded.body.lessons[3]).toEqual({ id: 'lesson-4', title: 'Tracking focus', locked: true });
-    for (let lesson = 2; lesson <= 12; lesson++) await complete(lesson).expect(200);
+    expect(expanded.body.lessons).toHaveLength(3);
+    expect(expanded.body.roadmap[3]).toEqual({ id: 'lesson-4', title: 'Tracking focus', parentId: null });
     expect((await server.get(url).set('Cookie', cookie).expect(200)).body).toMatchObject({ bestScore: 3, isComplete: false });
-    await quiz().expect(200);
-    expect((await server.get(url).set('Cookie', cookie).expect(200)).body.isComplete).toBe(true);
+    await quiz().expect(409);
+    await complete(2).expect(200);
+    await complete(3).expect(200);
+    const batch = await server.post(url + '/lesson-batches').set('Cookie', cookie).send({ lessonId: 'lesson-4' }).expect(200);
+    expect(batch.body.lessons).toHaveLength(8);
+    expect(batch.body.roadmap[4].parentId).toBe('lesson-4');
     await server.post(url + '/expand').set('Cookie', cookie).send({}).expect(200);
     expect(generate).toHaveBeenCalledTimes(2);
   });
@@ -536,19 +562,22 @@ describe('custom subjects', () => {
     const url = '/api/classrooms/' + course.id;
     expect(course).toMatchObject({
       subject: { title: customInput.title, category: 'Custom subjects' }, source: null,
-      totalLessons: 12, nextLessonId: 'lesson-1', plan: { source: 'ai' }, quizLocked: true, quiz: [],
+      totalLessons: 22, nextLessonId: 'lesson-1', plan: { source: 'ai' }, quizLocked: true, quiz: [],
     });
-    expect(course.modules).toHaveLength(4);
-    expect(course.lessons.at(-1)).toEqual({ id: 'lesson-12', title: 'Presenting the portfolio', locked: true });
-    await server.put(url + '/lessons/lesson-12/completion').set('Cookie', cookie).send({}).expect(409);
-    expect(course.plan.steps).toEqual(customOutline.firstSession.map((task) => ({ task, lessonId: 'lesson-1', minutes: 5 })));
+    expect(course.roadmap).toHaveLength(22);
+    expect(course.roadmap[4]).toEqual({ id: 'lesson-5', title: 'Continuous autofocus', parentId: 'lesson-4' });
+    expect(course.lessons).toHaveLength(5);
+    expect(course.lessons.at(-1)).toEqual({ id: 'lesson-5', title: 'Continuous autofocus', locked: true });
+    await server.put(url + '/lessons/lesson-22/completion').set('Cookie', cookie).send({}).expect(409);
+    await server.post(url + '/lesson-batches').set('Cookie', cookie).send({ lessonId: 'lesson-6' }).expect(409);
+    await server.post(url + '/lesson-batches').set('Cookie', other).send({ lessonId: 'lesson-6' }).expect(404);
+    await server.post(url + '/final-quiz').set('Cookie', cookie).send({}).expect(409);
+    expect(course.plan.steps).toEqual(legacyOutline.firstSession.map((task) => ({ task, lessonId: 'lesson-1', minutes: 5 })));
     expect(generate).toHaveBeenNthCalledWith(1, expect.objectContaining({
-      name: 'course_foundations', input: { ...customInput, previousLessons: [] }, maxTokens: 2400,
+      name: 'course_roadmap', input: { ...customInput, existingLessons: [] }, timeoutMs: null,
     }));
     expect(generate).toHaveBeenNthCalledWith(2, expect.objectContaining({
-      name: 'course_application', input: expect.objectContaining({ previousLessons: expect.arrayContaining([
-        expect.objectContaining({ title: 'Aperture and exposure' }),
-      ]) }), maxTokens: 2900,
+      name: 'course_lessons', input: expect.objectContaining({ topics: course.roadmap.slice(0, 5) }), timeoutMs: null,
     }));
     const { body: duplicate } = await server.post('/api/classrooms/custom').set('Cookie', cookie)
       .send({ ...customInput, title: 'DIGITAL   Photography', goal: 'Change this goal' }).expect(201);
@@ -561,19 +590,45 @@ describe('custom subjects', () => {
 
     await app!.close();
     app = undefined;
-    const restarted = await start(undefined, path);
+    const restarted = await start(async () => null, path, () => new Date(Date.now() + 30_000), { provider: 'ollama', generate });
     expect((await restarted.get(url).set('Cookie', cookie).expect(200)).body).toEqual(course);
-    await restarted.put(url + '/lessons/lesson-1/completion').set('Cookie', cookie).send({}).expect(200);
+    const complete = (number: number) => restarted.put(url + `/lessons/lesson-${number}/completion`).set('Cookie', cookie).send({});
+    await complete(1).expect(200);
     expect((await restarted.post(url + '/study-plan').set('Cookie', cookie).send({}).expect(200)).body)
       .toMatchObject({ source: 'built-in', steps: [{ lessonId: 'lesson-2' }, { lessonId: 'lesson-2' }, { lessonId: 'lesson-2' }] });
     const quiz = () => restarted.post(url + '/quiz-attempts').set('Cookie', cookie).send({ answers: [1, 2, 0] });
+    const unlock = (number: number) => restarted.post(url + '/lesson-batches').set('Cookie', cookie).send({ lessonId: `lesson-${number}` });
     await quiz().expect(409);
-    for (let lesson = 2; lesson <= 12; lesson++) {
-      await restarted.put(url + `/lessons/lesson-${lesson}/completion`).set('Cookie', cookie).send({}).expect(200);
+    for (let lesson = 2; lesson <= 5; lesson++) await complete(lesson).expect(200);
+    expect((await restarted.get(url).set('Cookie', cookie)).body).toMatchObject({ nextBatchReady: true, nextLessonId: 'lesson-6' });
+    await restarted.post(url + '/study-plan').set('Cookie', cookie).send({}).expect(409);
+    await complete(6).expect(409);
+    await unlock(7).expect(409);
+
+    generate.mockRejectedValueOnce(new DOMException('Provider timed out', 'TimeoutError'))
+      .mockRejectedValueOnce(new DOMException('Provider timed out', 'TimeoutError'));
+    expect((await unlock(6).expect(503)).body.message).toContain('Ollama took too long to respond');
+    expect((await restarted.get(url).set('Cookie', cookie)).body).toMatchObject({
+      completedIds: ['lesson-1', 'lesson-2', 'lesson-3', 'lesson-4', 'lesson-5'], nextBatchReady: true,
+    });
+    const [batch, duplicateBatch] = await Promise.all([unlock(6).expect(200), unlock(6).expect(200)]);
+    expect(batch.body).toEqual(duplicateBatch.body);
+    expect(generate).toHaveBeenCalledTimes(5);
+    expect(batch.body.lessons).toHaveLength(10);
+    expect(batch.body).toMatchObject({ nextBatchReady: false, batchStart: 5, nextLessonId: 'lesson-6' });
+    for (let lesson = 6; lesson <= 22; lesson++) {
+      if ([11, 16, 21].includes(lesson)) {
+        const unlocked = await unlock(lesson).expect(200);
+        expect(unlocked.body.lessons).toHaveLength(Math.min(lesson + 4, 22));
+      }
+      await complete(lesson).expect(200);
     }
+
     const finished = await restarted.get(url).set('Cookie', cookie).expect(200);
-    expect(finished.body.quizLocked).toBe(false);
-    expect(finished.body.quiz[0].question).toEqual({ text: legacyOutline.lessons[0].question.text, choices: legacyOutline.lessons[0].question.choices });
+    expect(finished.body).toMatchObject({ quizLocked: false, quiz: [], nextBatchSize: 0 });
+    await quiz().expect(409);
+    const prepared = await restarted.post(url + '/final-quiz').set('Cookie', cookie).send({}).expect(200);
+    expect(prepared.body.quiz[0].question).toEqual({ text: legacyOutline.lessons[0].question.text, choices: legacyOutline.lessons[0].question.choices });
     expect((await quiz().expect(200)).body.score).toBe(3);
     const dashboard = await restarted.get('/api/dashboard').set('Cookie', cookie).expect(200);
     expect(dashboard.body.classrooms).toMatchObject([{ id: course.id, bestScore: 3, isComplete: true }]);
@@ -582,8 +637,8 @@ describe('custom subjects', () => {
   it('leaves no partial classroom after invalid generation and accepts a retry', async () => {
     let now = Date.parse('2026-12-12T10:00:00Z');
     const generate = vi.fn(async (request: Parameters<StudyAI['generate']>[0]) => courseDraft(request))
-      .mockResolvedValueOnce({ ...foundationDraft, firstSession: [] })
-      .mockResolvedValueOnce({ ...foundationDraft, firstSession: [] });
+      .mockResolvedValueOnce({ ...roadmapDraft, topics: [{ title: 'Invalid topic', parent: 1 }, ...roadmapDraft.topics.slice(1)] })
+      .mockResolvedValueOnce({ ...roadmapDraft, topics: [{ title: 'Invalid topic', parent: 1 }, ...roadmapDraft.topics.slice(1)] });
     const server = await start(undefined, ':memory:', () => new Date(now), { provider: 'ollama', generate });
     const cookie = await signUp(server);
     const create = () => server.post('/api/classrooms/custom').set('Cookie', cookie).send(customInput);
@@ -594,22 +649,23 @@ describe('custom subjects', () => {
     await create().expect(201);
   });
 
-  it('retries an incomplete second draft without generating the first draft again', async () => {
+  it('retries a provider timeout without regenerating the roadmap', async () => {
     const generate = vi.fn(async (request: Parameters<StudyAI['generate']>[0]) => courseDraft(request))
-      .mockResolvedValueOnce(foundationDraft)
-      .mockResolvedValueOnce({ ...applicationDraft, modules: [] });
+      .mockResolvedValueOnce(roadmapDraft)
+      .mockRejectedValueOnce(new DOMException('Provider timed out', 'TimeoutError'));
     const server = await start(undefined, ':memory:', undefined, { provider: 'ollama', generate });
     const cookie = await signUp(server);
     const created = await server.post('/api/classrooms/custom').set('Cookie', cookie).send(customInput).expect(201);
-    expect(created.body.totalLessons).toBe(12);
+    expect(created.body.totalLessons).toBe(22);
+    expect(created.body.lessons).toHaveLength(5);
     expect(generate.mock.calls.map(([request]) => request.name))
-      .toEqual(['course_foundations', 'course_application', 'course_application']);
+      .toEqual(['course_roadmap', 'course_lessons', 'course_lessons']);
   });
 
   it('reuses the saved classroom when two requests for the same topic finish out of order', async () => {
     let now = Date.parse('2026-12-12T10:00:00Z');
     const started = Promise.withResolvers<void>();
-    const firstOutline = Promise.withResolvers<typeof foundationDraft>();
+    const firstOutline = Promise.withResolvers<typeof roadmapDraft>();
     const generate = vi.fn(async (request: Parameters<StudyAI['generate']>[0]) => courseDraft(request)).mockImplementationOnce(() => {
       started.resolve();
       return firstOutline.promise;
@@ -620,7 +676,7 @@ describe('custom subjects', () => {
     const first = create().then((response) => response);
     await started.promise;
     now += 30_000;
-    const second = await Promise.resolve(create()).finally(() => firstOutline.resolve(foundationDraft));
+    const second = await Promise.resolve(create()).finally(() => firstOutline.resolve(roadmapDraft));
     expect((await first).body.id).toBe(second.body.id);
     expect((await server.get('/api/classrooms').set('Cookie', cookie).expect(200)).body).toHaveLength(1);
   });

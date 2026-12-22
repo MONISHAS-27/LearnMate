@@ -9,6 +9,8 @@ test('prefills a custom subject from search and preserves the form when AI is un
   await page.setViewportSize({ width: 320, height: 812 });
   await createLearner(page, 'custom-course@example.test');
   await page.goto('/courses');
+  const navigation = page.getByRole('navigation', { name: 'Main navigation' });
+  await expect(navigation.getByRole('link', { name: 'custom-course', exact: true })).toHaveAttribute('href', '/account');
   await page.getByRole('searchbox', { name: 'Search courses' }).fill('Digital photography');
   await expect(page.getByRole('heading', { name: 'No matching courses' })).toBeVisible();
   await page.getByRole('button', { name: 'Add custom subject' }).click();
@@ -211,6 +213,8 @@ test('requires sign-in for the dashboard and preserves guest notes on sign-up', 
 
   await page.getByRole('link', { name: 'Create an account' }).click();
   const signup = page.getByRole('region', { name: 'Create your account' });
+  const navigation = page.getByRole('navigation', { name: 'Main navigation' });
+  await signup.getByLabel('Display name (optional)').fill('Java Learner');
   await signup.getByLabel('Email address').fill('learner@example.com');
   await signup.getByLabel('Password', { exact: true }).fill('test-password-2026');
   await signup.getByLabel('Confirm password', { exact: true }).fill('different-password');
@@ -220,10 +224,15 @@ test('requires sign-in for the dashboard and preserves guest notes on sign-up', 
   await signup.getByRole('button', { name: 'Create account', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible();
   await expect(page.getByText('learner@example.com')).toBeVisible();
+  await expect(navigation.getByRole('link', { name: 'Java Learner', exact: true })).toBeVisible();
+  await page.getByLabel('Display name', { exact: true }).fill('தமிழ் Learner');
+  await page.getByRole('button', { name: 'Save name', exact: true }).click();
+  await expect(navigation.getByRole('link', { name: 'தமிழ் Learner', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();
 
   const signin = page.getByRole('region', { name: 'Sign in to LearnMate' });
   await expect(signin).toBeVisible();
+  await expect(navigation.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
   await page.goto('/');
   await expect(page).toHaveURL(/\/signin$/);
   await expect(diary).toHaveCount(0);
@@ -238,6 +247,10 @@ test('requires sign-in for the dashboard and preserves guest notes on sign-up', 
 
   await page.getByRole('link', { name: 'Courses', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Explore courses' })).toBeVisible();
+  await page.reload();
+  await navigation.getByRole('link', { name: 'தமிழ் Learner', exact: true }).click();
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(page.getByLabel('Display name', { exact: true })).toHaveValue('தமிழ் Learner');
   expect((await page.request.post('/api/auth/signout', { data: {} })).status()).toBe(200);
   await page.getByRole('link', { name: 'Dashboard', exact: true }).click();
   await expect(signin).toBeVisible();

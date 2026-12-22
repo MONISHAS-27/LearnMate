@@ -7,7 +7,7 @@ export interface StructuredRequest {
   input: object;
   format: Record<string, unknown>;
   maxTokens: number;
-  timeoutMs?: number;
+  timeoutMs?: number | null;
 }
 
 export interface StudyAI {
@@ -36,17 +36,26 @@ export function invalidAIOutput(error: unknown) {
   return error instanceof IncompleteAIResponse || error instanceof z.ZodError || error instanceof SyntaxError;
 }
 
+function errorStatus(error: unknown) {
+  return error instanceof AIHttpError || error instanceof OpenAI.APIError ? error.status : undefined;
+}
+
+export function aiTimedOut(error: unknown) {
+  const status = errorStatus(error);
+  return status === 408 || status === 504 || error instanceof OpenAI.APIConnectionTimeoutError ||
+    (error instanceof Error && error.name === 'TimeoutError');
+}
+
 export function aiFailureMessage(provider: StudyAI['provider'], error: unknown) {
   const name = { openrouter: 'OpenRouter', ollama: 'Ollama', openai: 'OpenAI', nvidia: 'NVIDIA' }[provider];
-  const status = error instanceof AIHttpError || error instanceof OpenAI.APIError ? error.status : undefined;
+  const status = errorStatus(error);
   if (status === 401 || status === 403) return `${name} declined access. Check your API key, expiration, and permissions.`;
   if (status === 402 || status === 429) return `${name} returned a credit or rate limit. Check the account and key limits before retrying.`;
   if (status === 410 && provider === 'nvidia') {
     return 'NVIDIA retired this model endpoint. Set NVIDIA_MODEL to an active model ID from NVIDIA Build and restart LearnMate.';
   }
   if (status === 404) return `The selected model is unavailable on ${name}. Check that the configured model is active.`;
-  if (status === 408 || status === 504 || error instanceof OpenAI.APIConnectionTimeoutError ||
-      (error instanceof Error && error.name === 'TimeoutError')) {
+  if (aiTimedOut(error)) {
     return `${name} took too long to respond. Try again shortly.`;
   }
   if (invalidAIOutput(error)) return `${name} returned incomplete or invalid lesson data. Try again shortly.`;
@@ -74,7 +83,7 @@ function nvidiaAI(apiKey: string, model: string): StudyAI {
         method: 'POST',
         headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
         redirect: 'error',
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: timeoutMs === null ? undefined : AbortSignal.timeout(timeoutMs),
         body: JSON.stringify({
           model,
           max_tokens: maxTokens + 2048,
@@ -97,7 +106,7 @@ function openRouterAI(apiKey: string): StudyAI {
         method: 'POST',
         headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
         redirect: 'error',
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: timeoutMs === null ? undefined : AbortSignal.timeout(timeoutMs),
         body: JSON.stringify({
           model: museFreeModel,
           // This model uses reasoning tokens before writing the JSON response.
@@ -131,7 +140,7 @@ export function serverAI(env: NodeJS.ProcessEnv = process.env): StudyAI | undefi
         const response = await fetch(new URL('/api/chat', baseUrl), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          signal: AbortSignal.timeout(timeoutMs),
+          signal: timeoutMs === null ? undefined : AbortSignal.timeout(timeoutMs),
           body: JSON.stringify({
             model, stream: false, format,
             options: { temperature: 0, num_predict: maxTokens, ...(maxTokens > 2000 && { num_ctx: 8192 }) },
@@ -159,7 +168,7 @@ export function serverAI(env: NodeJS.ProcessEnv = process.env): StudyAI | undefi
         model: openAIModel, store: false, max_output_tokens: maxTokens,
         instructions, input: JSON.stringify(input),
         text: { format: { type: 'json_schema', name, strict: true, schema: format } },
-      }, { timeout: timeoutMs });
+      }, timeoutMs === null ? undefined : { timeout: timeoutMs });
       if (response.status === 'incomplete') throw new IncompleteAIResponse();
       return JSON.parse(response.output_text) as unknown;
     },

@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { api, type Classroom, type Dashboard, type Detail, type QuizResult, type StudyPlan, type Subject } from './api';
 import { AccountPage, AuthProvider, ClassroomReminder, ForgotPasswordPage, ResetPasswordPage, SignInPage, useAuth, VerifyEmailPage } from './account';
+import TopicFlowchart from './topic-flowchart';
 import StudyDiary from './study-diary';
 import { useData } from './use-data';
 import './style.css';
@@ -35,6 +36,8 @@ function Notice({ error, retry }: { error?: string; retry?: () => void }) {
 function Shell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const { data } = useAuth();
+  const account = data?.account;
+  const accountName = account ? account.displayName ?? account.email.split('@', 1)[0] : 'Sign in';
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   return <>
     <a className="skip" href="#main-content">Skip to content</a>
@@ -45,9 +48,11 @@ function Shell({ children }: { children: ReactNode }) {
           <span>LearnMate<span className="brand-accent"> AI</span></span>
         </Link>
         <nav aria-label="Main navigation">
-          {data?.account && <NavLink to="/" end><LayoutDashboard size={17} /> Dashboard</NavLink>}
+          {account && <NavLink to="/" end><LayoutDashboard size={17} /> Dashboard</NavLink>}
           <NavLink to="/courses"><LibraryBig size={17} /> Courses</NavLink>
-          {data && <NavLink to={data.account ? '/account' : '/signin'}><UserRound size={17} /> {data.account ? 'Account' : 'Sign in'}</NavLink>}
+          {data && <NavLink className="account-link" to={account ? '/account' : '/signin'} title={accountName}>
+            <UserRound size={17} aria-hidden="true" /><span>{accountName}</span>
+          </NavLink>}
         </nav>
         <Link className="button secondary top-action" to="/courses"><Plus size={16} /> New classroom</Link>
       </div>
@@ -61,7 +66,7 @@ function ClassroomCard({ classroom }: { classroom: Classroom }) {
   const href = `/classrooms/${classroom.id}`;
   const progress = classroom.completedIds.length;
   const review = classroom.archived || classroom.isComplete;
-  const next = review ? href : classroom.nextLessonId ? `${href}/lessons/${classroom.nextLessonId}` : `${href}/quiz`;
+  const next = review || classroom.nextBatchReady ? href : classroom.nextLessonId ? `${href}/lessons/${classroom.nextLessonId}` : `${href}/quiz`;
   return <article className="panel classroom-card">
     <CourseIcon id={classroom.subject.id} />
     <div className="classroom-info"><Link to={href} className="title-link">{classroom.subject.title}</Link><p>{progress} of {classroom.totalLessons} lessons{classroom.bestScore !== null && ` · Quiz ${classroom.bestScore}/3`}</p>
@@ -182,7 +187,7 @@ function ClassroomForm({ subject, settings, initialTitle, save, cancel }: {
       {[15, 30, 45].map((value) => <option key={value} value={value}>{value} minutes</option>)}
     </select>
     {error && <p className="error" role="alert">{error}</p>}
-    {!subject && busy && <p role="status">AI is writing the foundations, applied lessons, and final quiz. This may take up to three minutes.</p>}
+    {!subject && busy && <p role="status">Building the topic roadmap and writing the first five lessons…</p>}
     <div className="actions"><button type="button" className="button secondary" onClick={cancel} disabled={busy}>Cancel</button>
       <button className="button primary" disabled={busy}>{busy ? (subject ? 'Saving…' : 'Creating…') : settings ? 'Save settings' : subject ? 'Create classroom' : 'Generate classroom'}</button></div>
   </form>;
@@ -264,14 +269,23 @@ function BackLink({ to, children }: { to: string; children: ReactNode }) {
   return <Link to={to} className="back-link"><ArrowLeft size={16} /> {children}</Link>;
 }
 
-function LessonRoadmap({ classroom }: { classroom: Detail }) {
-  const modules = classroom.modules ?? [{ title: '', outcome: '', lessonIds: classroom.lessons.map(({ id }) => id) }];
+function LessonRoadmap({ classroom, unlock, busy, unlocking, batchError }: {
+  classroom: Detail; unlock: () => void; busy: boolean; unlocking: boolean; batchError: string;
+}) {
+  const visibleLessons = classroom.lessons.slice(classroom.batchStart);
+  const modules = classroom.modules ?? [{ title: '', outcome: '', lessonIds: visibleLessons.map(({ id }) => id) }];
+  const more = classroom.nextBatchSize;
+  const hasFinalQuiz = classroom.modules || classroom.roadmap;
   return <section className="panel roadmap">
     <div className="section-heading">
-      <div><h2>Roadmap</h2><p>{classroom.completedIds.length} of {classroom.totalLessons} lessons complete</p></div>
-      <span className="heading-icon"><ListChecks size={21} /></span>
+      <div><h2>{classroom.roadmap ? 'Lessons' : 'Roadmap'}</h2><p>{classroom.completedIds.length} of {classroom.totalLessons} lessons complete</p></div>
+      {classroom.roadmap ? <a className="text-link" href="#topic-flowchart-title">Topic flowchart</a>
+        : <span className="heading-icon"><ListChecks size={21} /></span>}
     </div>
-    {!classroom.source && <p className="plan-source">AI-generated lessons</p>}
+    {classroom.roadmap && <p className="plan-source">
+      Lessons {classroom.batchStart + 1}–{classroom.lessons.length}
+    </p>}
+    {!classroom.source && !classroom.roadmap && <p className="plan-source">AI-generated lessons</p>}
     {modules.map(({ title, outcome, lessonIds }, moduleIndex) => <div className="roadmap-module" key={moduleIndex}>
       {title && <><h3>{title}</h3><p>{outcome}</p></>}
       <ol className="roadmap-list">{classroom.lessons.filter(({ id }) => lessonIds.includes(id)).map((lesson) => {
@@ -286,12 +300,21 @@ function LessonRoadmap({ classroom }: { classroom: Detail }) {
           : <Link to={`lessons/${lesson.id}`}>{row}</Link>}</li>;
       })}</ol>
     </div>)}
+    {more > 0 && !classroom.archived && <div className="lesson-batch">
+      {classroom.nextBatchReady
+        ? <button className="button primary" onClick={unlock} disabled={busy}>
+          <Sparkles size={16} /> {unlocking ? 'Writing lessons…' : `Unlock next ${more === 1 ? 'lesson' : `${more} lessons`}`}
+        </button>
+        : <p><Lock size={16} aria-hidden="true" /> Complete these lessons to unlock {more === 1 ? 'the final lesson' : `the next ${more} lessons`}.</p>}
+      {unlocking && <p role="status">Writing your next lessons…</p>}
+      {batchError && <p className="error" role="alert">{batchError}</p>}
+    </div>}
     <div className="quiz-line">
-      <div><h3>{classroom.modules ? 'Final quiz' : 'Course quiz'}</h3>
-        <p>{classroom.quizLocked ? 'Finish all lessons to unlock' : classroom.bestScore === null ? '3 questions' : `Best score: ${classroom.bestScore}/3`}</p>
+      <div><h3>{hasFinalQuiz ? 'Final quiz' : 'Course quiz'}</h3>
+        <p>{classroom.quizLocked ? 'Finish all lessons to unlock' : classroom.bestScore === null || !classroom.quiz.length ? '3 questions' : `Best score: ${classroom.bestScore}/3`}</p>
       </div>
       {!classroom.archived && (classroom.quizLocked ? <Lock size={17} aria-hidden="true" />
-        : <Link className="button secondary" to="quiz">{classroom.bestScore === null ? 'Take quiz' : 'Retake quiz'} <ArrowRight size={15} /></Link>)}
+        : <Link className="button secondary" to="quiz">{classroom.bestScore === null || !classroom.quiz.length ? 'Take quiz' : 'Retake quiz'} <ArrowRight size={15} /></Link>)}
     </div>
   </section>;
 }
@@ -301,8 +324,9 @@ function ClassroomPage() {
   const detail = useData<Detail>(`/classrooms/${id}`);
   const [editing, setEditing] = useState(false);
   const navigate = useNavigate();
-  const [action, setAction] = useState<'plan' | 'archive' | 'expand' | null>(null);
+  const [action, setAction] = useState<'plan' | 'archive' | 'expand' | 'unlock' | null>(null);
   const [error, setError] = useState('');
+  const [batchError, setBatchError] = useState('');
   const [status, setStatus] = useState('');
   if (!detail.data) return <><BackLink to="/">Dashboard</BackLink><Notice error={detail.error} retry={detail.retry} /></>;
   const classroom = detail.data;
@@ -344,15 +368,21 @@ function ClassroomPage() {
     }
   }
 
-  async function expand() {
-    setAction('expand');
+  async function updateCourse(operation: 'expand' | 'unlock') {
+    setAction(operation);
     setError('');
+    setBatchError('');
     setStatus('');
     try {
-      detail.update(await api<Detail>(`/classrooms/${id}/expand`, { method: 'POST' }));
-      setStatus('Your full course roadmap is ready.');
+      const path = operation === 'expand' ? 'expand' : 'lesson-batches';
+      const updated = await api<Detail>(`/classrooms/${id}/${path}`, {
+        method: 'POST', body: operation === 'unlock' ? { lessonId: classroom.nextLessonId } : undefined,
+      });
+      detail.update(updated);
+      setStatus(operation === 'expand' ? 'Your expanded roadmap is ready.' : 'Your next lessons are ready.');
     } catch (failure) {
-      setError((failure as Error).message);
+      if (operation === 'unlock') setBatchError((failure as Error).message);
+      else setError((failure as Error).message);
     } finally {
       setAction(null);
     }
@@ -370,20 +400,22 @@ function ClassroomPage() {
       <button className="button secondary" onClick={toggleArchive} disabled={busy}>
         <Archive size={16} /> {action === 'archive' ? 'Archiving…' : 'Archive classroom'}
       </button>
-      {!classroom.source && !classroom.modules && <button className="button primary" onClick={expand} disabled={busy}>
-        <Sparkles size={16} /> {action === 'expand' ? 'Expanding…' : 'Expand to full course'}
+      {!classroom.source && !classroom.roadmap && <button className="button primary" onClick={() => updateCourse('expand')} disabled={busy}>
+        <Sparkles size={16} /> {action === 'expand' ? 'Expanding…' : 'Expand roadmap'}
       </button>}
     </div>}
-    {action === 'expand' && <p className="classroom-status" role="status">Building the remaining modules. This may take up to three minutes.</p>}
+    {action === 'expand' && <p className="classroom-status" role="status">Building headings for the rest of the course…</p>}
     {error && <p className="error" role="alert">{error}</p>}
     {status && <p className="classroom-status" role="status">{status}</p>}
     {editing && <ClassroomForm subject={classroom.subject} settings={classroom} save={saveSettings} cancel={() => setEditing(false)} />}
     <div className="classroom-grid">
-      <LessonRoadmap classroom={classroom} />
+      <LessonRoadmap classroom={classroom} unlock={() => updateCourse('unlock')} busy={busy || editing}
+        unlocking={action === 'unlock'} batchError={batchError} />
       <div className="classroom-plan-column">
       {!classroom.archived && <section className="panel planner">
         <div className="section-heading"><div><h2>Current study session</h2><p><Clock3 size={15} /> {classroom.dailyMinutes} minutes per day</p></div><span className="heading-icon"><Sparkles size={22} /></span></div>
-        {classroom.isComplete ? <div className="success" role="status"><CircleCheck size={20} /> You’ve completed this course.</div> : <>
+        {classroom.isComplete ? <div className="success" role="status"><CircleCheck size={20} /> You’ve completed this course.</div> :
+          classroom.nextBatchReady ? <p>Unlock the next lessons to start a new study session.</p> : <>
           {classroom.plan ? <>
             <p className="plan-source" role="status">{classroom.plan.source === 'ai' ? 'AI-generated plan' : 'Built-in plan'}</p>
             <ol className="plan-list">{classroom.plan.steps.map((step, index) => <li key={index}><span>{step.minutes} min</span><div><p>{step.task}</p><Link className="text-link" to={classroom.nextLessonId ? `lessons/${step.lessonId}` : 'quiz'}>{classroom.nextLessonId ? 'Open lesson' : 'Open quiz'} <ChevronRight size={14} /></Link></div></li>)}</ol>
@@ -391,11 +423,12 @@ function ClassroomPage() {
           <button className="button primary" disabled={busy || editing} onClick={generate}><Sparkles size={17} /> {action === 'plan' ? 'Generating…' : classroom.plan ? 'Refresh study plan' : 'Generate study plan'}</button>
         </>}
       </section>}
-      <Suspense fallback={<p className="notice" role="status">Loading the course flowchart…</p>}>
+      {!classroom.roadmap && <Suspense fallback={<p className="notice" role="status">Loading the course flowchart…</p>}>
         <CourseFlowchart classroom={classroom} openLesson={(lessonId) => navigate(lessonId === 'quiz' ? 'quiz' : `lessons/${lessonId}`)} />
-      </Suspense>
+      </Suspense>}
       </div>
     </div>
+    {classroom.roadmap && <TopicFlowchart classroom={classroom} topics={classroom.roadmap} />}
     <ClassroomReminder id={classroom.id} active={!classroom.archived && !classroom.isComplete} />
   </>;
 }
@@ -410,22 +443,24 @@ function LessonPage() {
   if (!detail.data) return <><BackLink to={root}>Classroom</BackLink><Notice error={detail.error} retry={detail.retry} /></>;
   const classroom = detail.data;
   const lesson = classroom.lessons.find((item) => item.id === lessonId);
-  if (!lesson) return <><BackLink to={root}>Classroom</BackLink><Notice error="Lesson not found." /></>;
-  if (lesson.locked) return <div className="reading-page">
+  const topic = classroom.roadmap?.find((item) => item.id === lessonId);
+  if (!lesson && !topic) return <><BackLink to={root}>Classroom</BackLink><Notice error="Lesson not found." /></>;
+  if (!lesson || lesson.locked) return <div className="reading-page">
     <BackLink to={root}>{classroom.subject.title} roadmap</BackLink>
-    <h1>{lesson.title}</h1><p className="notice">Finish the previous lessons to unlock this lesson.</p>
+    <h1>{lesson?.title ?? topic?.title}</h1><p className="notice">{lesson ? 'Finish the previous lessons to unlock this lesson.' : 'Unlock this batch from the classroom after finishing the previous lessons.'}</p>
   </div>;
   const completed = classroom.completedIds.includes(lesson.id);
   const next = classroom.lessons[classroom.lessons.indexOf(lesson) + 1];
   const nextId = next && !next.locked ? next.id : classroom.nextLessonId;
-  const nextPath = nextId ? `${root}/lessons/${nextId}` : `${root}/quiz`;
+  const unlockNext = classroom.nextBatchReady && nextId === classroom.nextLessonId;
+  const nextPath = unlockNext ? root : nextId ? `${root}/lessons/${nextId}` : `${root}/quiz`;
   async function complete() {
     setBusy(true);
     setError('');
     try {
       const progress = await api<Classroom>(`/classrooms/${id}/lessons/${lessonId}/completion`, { method: 'PUT' });
       detail.retry();
-      navigate(progress.nextLessonId ? `${root}/lessons/${progress.nextLessonId}` : `${root}/quiz`);
+      navigate(progress.nextBatchReady ? root : progress.nextLessonId ? `${root}/lessons/${progress.nextLessonId}` : `${root}/quiz`);
     } catch (failure) {
       setError((failure as Error).message);
     } finally {
@@ -434,7 +469,7 @@ function LessonPage() {
   }
   return <div className="reading-page">
     <BackLink to={root}>{classroom.subject.title} roadmap</BackLink>
-    <div className="page-heading"><h1>{lesson.title}</h1><p>Lesson {classroom.lessons.indexOf(lesson) + 1} of {classroom.lessons.length}{completed && ' · Completed'}</p></div>
+    <div className="page-heading"><h1>{lesson.title}</h1><p>Lesson {classroom.lessons.indexOf(lesson) + 1} of {classroom.totalLessons}{completed && ' · Completed'}</p></div>
     <article className="panel lesson">
       <h2>Overview</h2><p>{lesson.explanation}</p>
       <h2>Worked example</h2><pre><code>{lesson.example}</code></pre>
@@ -443,7 +478,7 @@ function LessonPage() {
         : <p className="plan-source">AI-generated lesson</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {classroom.archived ? <p className="notice">This classroom is archived. <Link className="text-link" to={root}>Go to classroom</Link></p> :
-        <div className="actions">{completed ? <Link className="button primary" to={nextPath}>{nextId ? 'Next lesson' : 'Go to quiz'} <ArrowRight size={16} /></Link> :
+        <div className="actions">{completed ? <Link className="button primary" to={nextPath}>{unlockNext ? 'Unlock more lessons' : nextId ? 'Next lesson' : 'Go to quiz'} <ArrowRight size={16} /></Link> :
           <button className="button primary" onClick={complete} disabled={busy}>{busy ? 'Saving…' : 'Mark complete and continue'} <ArrowRight size={16} /></button>}</div>}
     </article>
   </div>;
@@ -463,6 +498,17 @@ function QuizPage() {
     <h1>{detail.data.subject.title} quiz</h1>
     <p className="notice">{detail.data.archived ? 'Restore this classroom to take the quiz.' : 'Complete all lessons to unlock the final quiz.'}</p>
   </div>;
+  async function prepareQuiz() {
+    setBusy(true);
+    setError('');
+    try {
+      detail.update(await api<Detail>(`/classrooms/${id}/final-quiz`, { method: 'POST' }));
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
@@ -478,7 +524,11 @@ function QuizPage() {
   return <div className="reading-page">
     <BackLink to={root}>{detail.data.subject.title} roadmap</BackLink>
     <div className="page-heading"><h1>{detail.data.subject.title} quiz</h1><p>Answer at least two questions correctly to pass.</p></div>
-    <form onSubmit={submit} className="panel quiz-form">
+    {detail.data.roadmap && !detail.data.quiz.length ? <section className="panel quiz-form">
+      <p>Generate three questions from the lessons you completed.</p>
+      {error && <p className="error" role="alert">{error}</p>}
+      <button className="button primary" onClick={prepareQuiz} disabled={busy}>{busy ? 'Writing the quiz…' : 'Generate final quiz'}</button>
+    </section> : <form onSubmit={submit} className="panel quiz-form">
       {result && <div className={`result ${result.passed ? 'success' : ''}`} role="status"><strong>{result.score}/3 correct · {result.passed ? 'Passed' : 'Keep practicing'}</strong></div>}
       {detail.data.quiz.map(({ lessonId, title, question }, index) => <fieldset key={lessonId} disabled={busy || Boolean(result)}>
         <legend>{index + 1}. {question.text}</legend>
@@ -493,7 +543,7 @@ function QuizPage() {
         <button className="button secondary" type="button" onClick={() => { setResult(undefined); setAnswers([-1, -1, -1]); }}>Try again</button>
         <Link className="button primary" to="/">View dashboard <ArrowRight size={16} /></Link>
       </> : <button className="button primary" disabled={busy}>{busy ? 'Grading…' : 'Submit quiz'} <ArrowRight size={16} /></button>}</div>
-    </form>
+    </form>}
   </div>;
 }
 

@@ -7,6 +7,7 @@ import { useData } from './use-data';
 interface Account {
   id: string;
   email: string;
+  displayName: string | null;
   emailVerified: boolean;
 }
 
@@ -17,6 +18,7 @@ interface AuthStatus {
 
 const AuthContext = createContext<ReturnType<typeof useData<AuthStatus>> | null>(null);
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const displayNameMaxLength = 80;
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const auth = useData<AuthStatus>('/auth/me');
@@ -65,6 +67,7 @@ export function SignInPage({ signup = false }: { signup?: boolean }) {
     const fields = new FormData(event.currentTarget);
     const email = String(fields.get('email') ?? '').trim();
     const password = String(fields.get('password') ?? '');
+    const displayName = String(fields.get('display-name') ?? '').trim() || undefined;
     if (!emailPattern.test(email)) {
       setError('Enter a valid email address.');
       return;
@@ -79,7 +82,7 @@ export function SignInPage({ signup = false }: { signup?: boolean }) {
     }
     setBusy(true);
     try {
-      const result = await api<AuthStatus>(signup ? '/auth/signup' : '/auth/signin', { method: 'POST', body: { email, password } });
+      const result = await api<AuthStatus>(signup ? '/auth/signup' : '/auth/signin', { method: 'POST', body: { email, password, displayName } });
       auth.update(result);
     } catch (failure) {
       setError((failure as Error).message);
@@ -91,6 +94,10 @@ export function SignInPage({ signup = false }: { signup?: boolean }) {
   return <AccountCard title={signup ? 'Create your account' : 'Sign in to LearnMate'}>
     <p>{signup ? 'Keep your classrooms, progress, and diary together in one account.' : 'Pick up your study plan, progress, and diary.'}</p>
     <form className="account-form" onSubmit={submit} noValidate>
+      {signup && <>
+        <label htmlFor="signup-display-name">Display name (optional)</label>
+        <input id="signup-display-name" name="display-name" autoComplete="nickname" maxLength={displayNameMaxLength} disabled={busy} />
+      </>}
       <label htmlFor="account-email">Email address</label>
       <input id="account-email" name="email" type="email" autoComplete="email"
         required maxLength={254} disabled={busy} />
@@ -213,9 +220,27 @@ export function AccountPage() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
+  const [nameDraft, setNameDraft] = useState<string>();
+  const [nameFeedback, setNameFeedback] = useState<{ message: string; error?: boolean }>();
   if (!auth.data) return <AccountCard title="Account">{auth.error ? <button className="button secondary" onClick={auth.retry}>Retry connection</button> : <p role="status">Loading…</p>}</AccountCard>;
   if (!auth.data.account) return <Navigate to="/signin" replace />;
   const { account, mailConfigured } = auth.data;
+  const displayName = nameDraft ?? account.displayName ?? '';
+
+  async function saveDisplayName(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setNameFeedback(undefined);
+    try {
+      auth.update(await api<AuthStatus>('/auth/profile', { method: 'PUT', body: { displayName } }));
+      setNameDraft(undefined);
+      setNameFeedback({ message: 'Display name saved.' });
+    } catch (failure) {
+      setNameFeedback({ message: (failure as Error).message, error: true });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function action(task: 'send-verification' | 'signout') {
     setBusy(true);
@@ -237,6 +262,17 @@ export function AccountPage() {
 
   return <AccountCard title="Your account">
     <div className="account-email"><Mail size={18} aria-hidden="true" /><strong>{account.email}</strong></div>
+    <form className="account-form" onSubmit={saveDisplayName}>
+      <label htmlFor="profile-display-name">Display name</label>
+      <input id="profile-display-name" autoComplete="nickname" value={displayName} required
+        maxLength={displayNameMaxLength} disabled={busy} onChange={(event) => {
+          setNameDraft(event.target.value);
+          setNameFeedback(undefined);
+        }} />
+      <button className="button secondary" disabled={busy || !displayName.trim() || displayName.trim() === account.displayName}>Save name</button>
+      {nameFeedback && <p className={nameFeedback.error ? 'error' : 'success'}
+        role={nameFeedback.error ? 'alert' : 'status'}>{nameFeedback.message}</p>}
+    </form>
     <div className="account-verification">
       {account.emailVerified ? <p className="success"><CircleCheck size={18} aria-hidden="true" /> Email verified</p> : <>
         <h2>Verify your email</h2>
