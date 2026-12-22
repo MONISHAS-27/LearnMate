@@ -37,7 +37,12 @@ export interface CustomCourseInput {
   title: string;
   goal: string;
   dailyMinutes: number;
+  catalog?: { id: string; category: string; source: { label: string; url: string } };
 }
+
+const examScope = (input: CustomCourseInput) => input.catalog?.category === 'Exam preparation'
+  ? ' Stay within the named exam scope and use the supplied official syllabus as the reference. Make practice questions original. Never present them as official past questions.'
+  : '';
 
 export class CourseGenerationError extends Error {}
 
@@ -83,7 +88,7 @@ export async function generateRoadmap(ai: StudyAI, id: string, input: CustomCour
       ' Plan backward from what the learner should be able to do. Make each topic a worthwhile lesson with a distinct skill, concept or application and enough substance for an explanation, a worked example and practice. Cover the important material for the goal without aiming for a fixed lesson count. Use two to six section headings to group related material inside each lesson.' +
       ' Consolidate introductions, vocabulary, supplies, workspace setup, and comparisons of related tools or types where they support the same outcome. Do not repeat a section as a separate lesson or split a checklist or glossary across lessons. For painting, a single getting-started lesson can cover supplies, workspace and paint types. Those are sections inside the lesson, while a later lesson might teach mixing values to paint a form. Apply the same principle to every subject.' +
       ' Return a short description and headings only. A parent and child must teach different skills. List each parent before its children, keep a branch together, set parent to 0 for a top-level topic, or use the one-based position of its direct parent.' +
-      (saved.length ? ' Keep the listed saved lessons. Plan only the remaining material, using substantive lessons to fill gaps and extend coverage.' : ''),
+      (saved.length ? ' Keep the listed saved lessons. Plan only the remaining material, using substantive lessons to fill gaps and extend coverage.' : '') + examScope(input),
     input: { ...input, existingLessons: saved.map(({ title }) => title) },
   });
   const usedIds = new Set((existing?.roadmap ?? saved).map(({ id }) => id));
@@ -100,7 +105,8 @@ export async function generateRoadmap(ai: StudyAI, id: string, input: CustomCour
     })),
   ];
   return {
-    id, title: input.title, category: 'Custom subjects', description: outline.description, source: null,
+    id, title: input.title, category: input.catalog?.category ?? 'Custom subjects', description: outline.description, source: null,
+    ...(input.catalog ? { catalogSubjectId: input.catalog.id } : {}),
     lessons: saved, roadmap, detailedRoadmap: true, batchStart: existing?.batchStart ?? 0,
   } satisfies CustomSubject;
 }
@@ -114,7 +120,7 @@ export async function writeLesson(ai: StudyAI, input: CustomCourseInput, subject
       ' Write one detailed beginner-friendly lesson for the requested topic. Use the topic ID exactly. Follow its section headings when provided and keep the other roadmap titles as scope boundaries. Explain what each idea means, why it matters and how to apply it in clear paragraphs. Define unfamiliar terms. Separate key ideas into labeled points with concrete details and useful examples.' +
       ' For a lesson or section about types, methods, or classifications, enumerate the main varieties relevant to the subject and level. Explain each variety on its own, including typical use, distinguishing features, and tradeoffs or common mistakes where relevant. For paint types, for example, explain watercolor, gouache, acrylic, oil, and other relevant media individually, with their properties, uses, surfaces and handling.' +
       ' Give a worked example with ordered steps, a practice activity with ordered steps and a concrete way to check the result. Use plain text. Set firstSession to three brief activities: learn, practice and recall.' +
-      (existing ? ' Expand the existing material in place. Keep its accurate concepts, examples and terminology, and explain them in more depth.' : ''),
+      (existing ? ' Expand the existing material in place. Keep its accurate concepts, examples and terminology, and explain them in more depth.' : '') + examScope(input),
     input: {
       ...input,
       topic,
@@ -150,7 +156,7 @@ export async function generateFinalQuiz(ai: StudyAI, input: CustomCourseInput, l
   const { questions } = await generatePart(ai, 'final quiz', schema, {
     name: 'course_quiz', maxTokens: 950,
     instructions: instructions +
-      ' Write one question per supplied group of lessons in order. Assess different concepts even when the groups share a lesson. Use a lesson ID from the relevant group as topicId. Each question must have three distinct choices, a zero-based index for the only correct choice, and a short explanation.',
+      ' Write one question per supplied group of lessons in order. Assess different concepts even when the groups share a lesson. Use a lesson ID from the relevant group as topicId. Each question must have three distinct choices, a zero-based index for the only correct choice, and a short explanation.' + examScope(input),
     input: { ...input, lessons: reviewGroups.map((group) => group.map(({ id, title, explanation }) => ({
       id, title, summary: explanation.slice(0, 180),
     }))) },

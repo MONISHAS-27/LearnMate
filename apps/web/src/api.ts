@@ -7,6 +7,7 @@ export interface Subject {
 export interface Classroom {
   id: string;
   subject: Subject;
+  catalogSubjectId: string | null;
   goal: string;
   dailyMinutes: number;
   archived: boolean;
@@ -39,6 +40,8 @@ export interface StudyPlan {
 }
 export interface Detail extends Classroom {
   source: { label: string; url: string } | null;
+  reference: { label: string; url: string } | null;
+  aiAvailable: boolean;
   lessons: Lesson[];
   modules: CourseModule[] | null;
   roadmap: CourseTopic[] | null;

@@ -393,6 +393,55 @@ function courseDraft({ name, input }: Pick<Parameters<StudyAI['generate']>[0], '
   };
 }
 
+describe('catalog classrooms', () => {
+  it('generates a linked AI draft and keeps an earlier example classroom and its progress', async () => {
+    const generate = vi.fn(async (request: Parameters<StudyAI['generate']>[0]) => courseDraft(request));
+    const server = await start(undefined, ':memory:', undefined, { provider: 'nvidia', generate });
+    const example = await createPython(server);
+    const cookie = await signUp(server, example.cookie);
+    const input = { subjectId: 'python', goal: 'Learn Python scripting', dailyMinutes: 15 };
+    const exampleUrl = '/api/classrooms/' + example.id;
+    await server.put(exampleUrl + '/lessons/python-1/completion').set('Cookie', cookie).send({}).expect(200);
+    const subjectsResponse = await server.get('/api/subjects').expect(200);
+    expect(subjectsResponse.body[0]).toMatchObject({ id: 'python', aiAvailable: true });
+    await server.post('/api/classrooms/catalog').send(input).expect(401);
+    const started = await server.post('/api/classrooms/catalog').set('Cookie', cookie).send(input).expect(201);
+    expect(started.body).toMatchObject({
+      draft: true, catalogSubjectId: 'python', source: null, subject: { title: 'Python', category: 'Programming' },
+      lessons: [{ id: 'lesson-1', guide: expect.any(Object) }],
+    });
+    expect(started.body.id).not.toBe(example.id);
+    expect(generate).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      name: 'course_roadmap', input: expect.objectContaining({ title: 'Python', catalog: expect.objectContaining({ id: 'python' }) }),
+    }));
+    expect((await server.get('/api/classrooms').set('Cookie', cookie).expect(200)).body).toMatchObject([
+      { id: example.id, completedIds: ['python-1'] },
+    ]);
+    await server.post(`/api/classrooms/${started.body.id}/add`).set('Cookie', cookie).send({}).expect(200);
+    const reopened = await server.post('/api/classrooms/catalog').set('Cookie', cookie).send(input).expect(201);
+    expect(reopened.body).toMatchObject({ id: started.body.id, draft: false });
+    expect(generate).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([true, false])('uses example lessons when AI is unavailable or fails (configured: %s)', async (configured) => {
+    const generate = vi.fn(async (request: Parameters<StudyAI['generate']>[0]) => {
+      if (request.name === 'course_lesson') throw new DOMException('The provider timed out.', 'TimeoutError');
+      return courseDraft(request);
+    });
+    const server = await start(undefined, ':memory:', undefined, configured ? { provider: 'nvidia', generate } : undefined);
+    const cookie = await signUp(server);
+    const input = { subjectId: 'java', goal: 'Learn to write a Java program', dailyMinutes: 30 };
+    const started = await server.post('/api/classrooms/catalog').set('Cookie', cookie).send(input).expect(201);
+    expect(started.body).toMatchObject({ catalogSubjectId: null, draft: false, subject: { title: 'Java' } });
+    const classroom = await server.get(`/api/classrooms/${started.body.id}`).set('Cookie', cookie).expect(200);
+    expect(classroom.body.lessons).toHaveLength(3);
+    expect(classroom.body.source).not.toBeNull();
+    expect(generate.mock.calls.map(([request]) => request.name)).toEqual(configured
+      ? ['course_roadmap', 'course_lesson', 'course_lesson']
+      : []);
+  });
+});
+
 describe('OpenRouter Muse Ember', () => {
   it.each([
     { name: 'a valid response', reply: 'valid', status: 200, planSource: 'ai', classroomStatus: 201 },
@@ -705,6 +754,77 @@ describe('custom subjects', () => {
     const { body: replacement } = await create();
     expect(replacement.id).not.toBe(draft.id);
     expect(replacement.draft).toBe(true);
+  });
+
+  it('prepares one locked lesson in the background and keeps it ready across a restart', async () => {
+    temp = mkdtempSync(join(tmpdir(), 'learnmate-prepare-next-'));
+    const path = join(temp, 'learnmate.sqlite');
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const generate = vi.fn(async (request: Parameters<StudyAI['generate']>[0]) => {
+      const { topic } = request.input as { topic?: { id: string } };
+      if (topic?.id === 'lesson-2') {
+        started.resolve();
+        await release.promise;
+      }
+      return courseDraft(request);
+    });
+    const server = await start(undefined, path, undefined, { provider: 'ollama', generate });
+    const cookie = await signUp(server);
+    const other = await signUp(server, undefined, 'other@example.test');
+    const { body: course } = await server.post('/api/classrooms/custom').set('Cookie', cookie).send(customInput).expect(201);
+    const url = '/api/classrooms/' + course.id;
+    const prepare = (lessonId: string, owner = cookie) => server.post(`${url}/lessons/${lessonId}/prepare-next`).set('Cookie', owner).send({});
+    const complete = (lessonId: string) => server.put(`${url}/lessons/${lessonId}/completion`).set('Cookie', cookie).send({});
+    const unlock = (lessonId: string) => server.post(url + '/lesson-batches').set('Cookie', cookie).send({ lessonId });
+    await prepare('lesson-1').expect(409);
+    await server.post(url + '/add').set('Cookie', cookie).send({}).expect(200);
+    await prepare('lesson-1', other).expect(404);
+    await prepare('lesson-2').expect(204);
+    expect(generate).toHaveBeenCalledTimes(2);
+
+    try {
+      await prepare('lesson-1').expect(204);
+      await started.promise;
+      await prepare('lesson-1').expect(204);
+      expect(generate).toHaveBeenCalledTimes(3);
+      const preview = await server.get(url).set('Cookie', cookie).expect(200);
+      expect(preview.body.lessons.map(({ id }: { id: string }) => id)).toEqual(['lesson-1']);
+      await unlock('lesson-2').expect(409);
+      await complete('lesson-1').expect(200);
+    } finally {
+      release.resolve();
+    }
+    const second = await unlock('lesson-2').expect(200);
+    expect(second.body.lessons[1]).toMatchObject({ id: 'lesson-2', locked: false });
+    expect(generate).toHaveBeenCalledTimes(3);
+
+    const db = new DatabaseSync(path);
+    try {
+      await prepare('lesson-2').expect(204);
+      await vi.waitFor(() => {
+        const cached = db.prepare('SELECT lesson_id, daily_minutes FROM prepared_lessons WHERE classroom_id = ?').get(course.id);
+        expect(cached).toMatchObject({ lesson_id: 'lesson-3', daily_minutes: 15 });
+      });
+      await server.put(url + '/settings').set('Cookie', cookie).send({ goal: customInput.goal, dailyMinutes: 30 }).expect(200);
+      await prepare('lesson-2').expect(204);
+      await vi.waitFor(() => {
+        const cached = db.prepare('SELECT daily_minutes FROM prepared_lessons WHERE classroom_id = ?').get(course.id);
+        expect(cached).toMatchObject({ daily_minutes: 30 });
+      });
+    } finally {
+      db.close();
+    }
+    expect(generate).toHaveBeenCalledTimes(5);
+    await complete('lesson-2').expect(200);
+    await app!.close();
+    app = undefined;
+    const restarted = await start(undefined, path);
+    const locked = await restarted.get(url).set('Cookie', cookie).expect(200);
+    expect(locked.body.lessons).toHaveLength(2);
+    const third = await restarted.post(url + '/lesson-batches').set('Cookie', cookie).send({ lessonId: 'lesson-3' }).expect(200);
+    expect(third.body.lessons[2]).toMatchObject({ id: 'lesson-3', locked: false });
+    expect(third.body.plan.steps).toMatchObject(Array.from({ length: 3 }, () => ({ lessonId: 'lesson-3', minutes: 10 })));
   });
 
   it('leaves no partial classroom after invalid generation and accepts a retry', async () => {

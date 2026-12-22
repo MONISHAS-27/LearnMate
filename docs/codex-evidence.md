@@ -154,6 +154,18 @@ API checks cover draft persistence, ownership, adding a draft twice, deleting ar
 
 The user asked to present the built-in subjects as examples and remove the “3 lessons” text. The Courses page labels all ten built-in cards **Example course**. The Chromium catalog check verifies both the labels and the absence of the old text.
 
+## Preparing the next lesson in the background
+
+The user asked LearnMate to prepare the next lesson while the learner reads the current one. Opening the current custom lesson starts a background request for the next lesson when needed. The generated lesson stays private until the learner completes the current lesson and selects **Unlock next lesson**. Unlocking uses the stored result or joins generation already in progress. The course settings and roadmap determine whether a prepared lesson can be reused.
+
+API checks verified that the next lesson stays locked, repeat requests share the same generation, changed settings produce a fresh lesson, and a prepared lesson can be unlocked after restarting without an AI provider. Chromium verified that opening lesson one prepared lesson two, unlocking lesson two used the stored result, and opening lesson two started preparing lesson three. Both checks used simulated AI responses. This work builds on `bcf9341`.
+
+## AI classrooms for catalog subjects
+
+The user asked for **Start course** to use AI for built-in catalog subjects whenever generation is available. The catalog now opens the same draft, detailed lesson, and progress flow used for custom subjects. A generated catalog classroom is linked to its subject so Courses reopens that classroom after the learner adds it. An existing example classroom keeps its own progress. When there is no provider or course generation fails, LearnMate opens the example lessons. Generated exam courses carry the official syllabus reference and label the quiz questions as original practice.
+
+The API checks covered an AI-generated Python draft alongside previously saved example progress, opening the same classroom after it was added, and example lessons with a failed or missing provider. Chromium verified the **Generate classroom** flow and the fallback message with simulated provider responses. This work builds on `bcf9341` and the background lesson preparation changes in the same checkout.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

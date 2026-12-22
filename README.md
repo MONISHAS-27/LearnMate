@@ -1,6 +1,6 @@
 # LearnMate AI
 
-LearnMate helps a beginner decide what to study today, practice it, and see their progress. Start with Python, Java, HTML, CSS, JavaScript, DSA, Aptitude, TNPSC Group IV, TNPSC Group II, or TNPSC Group IIA. Each starter course includes three lessons, three practice activities, and a short quiz.
+LearnMate helps a beginner decide what to study today, practice it, and see their progress. Start with Python, Java, HTML, CSS, JavaScript, DSA, Aptitude, TNPSC Group IV, TNPSC Group II, or TNPSC Group IIA. A configured AI provider can generate a classroom for each subject. The built-in examples provide three lessons, practice activities, and a short quiz when generation is unavailable.
 
 See the [Python study plan](docs/demo/python-study-plan.png), [dashboard with example chart data](docs/demo/learning-dashboard.png), and [mobile TNPSC lesson](docs/demo/tnpsc-mobile-lesson.png) from the release demo.
 
@@ -29,9 +29,11 @@ To develop with live reload, run `npm run dev` from the project root. This start
 
 Use **Search courses** and the category filters in the catalog. In a classroom, **Edit settings** changes the goal or daily study time while keeping completed lessons and quiz scores. Changes to those settings or lesson progress clear the saved plan so you can generate one for your next session.
 
+For catalog subjects, sign in, select **Start course**, and choose **Generate classroom**. LearnMate creates a roadmap and first lesson for your goal. Select **Add to classroom** when you’re ready to study. When the provider is unavailable or generation fails, LearnMate opens the built-in example. You can also generate an AI classroom from a previously saved example without losing its progress.
+
 For topics outside the catalog, sign in and open **Courses → Add custom subject**. Enter your goal and daily study time, then select **Generate course**. The AI provider groups related basics into sections and plans lessons around meaningful skills. Review the full roadmap and first lesson in the draft. Select **Add to classroom** to start studying and make the course appear in **Courses → Custom subjects** and on the dashboard. Each new lesson includes explanations and key points, a worked example, a practice exercise, and a way to check your work.
 
-Mark a lesson complete and select **Unlock next lesson** when the next lesson needs to be written. After the last lesson, open the quiz page and select **Generate final quiz**. In an older custom classroom, **Improve remaining roadmap** reorganizes topics whose lessons haven’t been written yet. Open an existing short lesson and select **Generate a detailed lesson** to expand it in place. These actions preserve saved progress.
+While you read a custom lesson, LearnMate prepares the next one in the background. Mark the current lesson complete and select **Unlock next lesson** to open it. After the last lesson, open the quiz page and select **Generate final quiz**. In an older custom classroom, **Improve remaining roadmap** reorganizes topics whose lessons haven’t been written yet. Open an existing short lesson and select **Generate a detailed lesson** to expand it in place. These actions preserve saved progress.
 
 When AI is unavailable, you can open saved classrooms and generate built-in study plans for their lessons.
 
