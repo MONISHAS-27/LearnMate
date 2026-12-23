@@ -153,7 +153,7 @@ export default function StudyDiary({ today }: { today: string }) {
 
   return <section className="panel study-diary" id="study-diary" aria-labelledby="study-diary-heading">
     <div className="section-heading diary-heading">
-      <div><h2 id="study-diary-heading">Study diary</h2><p>Choose a date to read or add notes. Dates use India time.</p></div>
+      <div><h2 id="study-diary-heading">Study diary</h2><p>Choose a date to read or add notes. Note it, Make it !!!</p></div>
       <button className="button secondary" type="button" onClick={() => select(today)} disabled={busy}>Today</button>
     </div>
     <div className="diary-layout">
