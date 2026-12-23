@@ -49,9 +49,9 @@ Use **Delete draft** to discard a generated preview. Use **Delete course** on an
 
 The overview counts your enrolled subjects, compares how many lessons you have completed in each, and shows weekly study activity. Select a subject under **Lessons by subject** to jump to its charts. Each classroom shows cumulative lesson progress over the last seven days and marks from its latest ten quiz attempts, including attempts below the pass mark. Use **View lesson counts** or **View quiz marks** for exact values. Archived classrooms retain their charts.
 
-## Keep a study diary
+## Keep a study journal
 
-On the dashboard, select **Study diary** and choose a date. Enter a note and select **Save note**. You can save more than one note per day, and the calendar gets darker as the count rises. Select the date again to read the full notes or edit one. Use the month arrows to find earlier dates and **Today** to return to the current date in India time. The diary uses the same browser session and SQLite database as classroom progress. [Study diary with example notes](docs/demo/study-diary.png)
+Open **Study journal** from the sidebar or write a quick entry on the dashboard. Choose a date, add an optional title, and write your entry. The editor supports bold, italic, and bullet lists. Select **Save entry** to add it to the date. You can keep multiple entries per day and reopen them from the calendar or the monthly **Entries** list. Use the month arrows to find earlier dates and **Today** to return to the current date in India time. The journal uses the same account and SQLite database as classroom progress.
 
 For a saved note dated today or later, choose **Set reminder** next to **Edit**, select an India time, and save. For today, pick a time later than the current time in India. StudieBerry emails the latest saved text of that note once on its diary date. Verify your email in **Account** and keep the backend running with email delivery configured. Use **Edit reminder** to change the time or remove a pending reminder.
 

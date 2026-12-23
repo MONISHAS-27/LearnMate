@@ -206,18 +206,18 @@ test('writes, reopens, and edits diary notes from the calendar heatmap', async (
   await createLearner(page, 'diary@example.com');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  const diary = page.getByRole('region', { name: 'Study diary' });
+  const diary = page.getByRole('region', { name: 'Study journal' });
   const current = diary.locator('button[aria-current="date"]');
   const selected = diary.locator('.diary-day[aria-pressed="true"]');
   const month = diary.locator('#diary-month-heading');
   const originalMonth = await month.textContent();
   const first = 'Today I completed the first chapter in Java.\nNext, I will practise loops.';
   await diary.getByRole('textbox', { name: 'Add a note' }).fill(first);
-  await diary.getByRole('button', { name: 'Save note' }).click();
+  await diary.getByRole('button', { name: 'Save entry' }).click();
   await expect(current).toHaveAttribute('data-level', '1');
   await expect(diary.locator('.diary-entries p')).toHaveText(first);
   await diary.getByRole('textbox', { name: 'Add a note' }).fill('I also reviewed variables.');
-  await diary.getByRole('button', { name: 'Save note' }).click();
+  await diary.getByRole('button', { name: 'Save entry' }).click();
   await expect(current).toHaveAccessibleName(/2 notes$/);
   await expect(current).toHaveAttribute('data-level', '2');
   await expect(diary.getByRole('button', { name: 'Set reminder' })).toHaveCount(2);
@@ -225,7 +225,7 @@ test('writes, reopens, and edits diary notes from the calendar heatmap', async (
   await current.focus();
   await current.press('ArrowLeft');
   await diary.getByRole('textbox', { name: 'Add a note' }).fill('Reviewed Java yesterday.');
-  await diary.getByRole('button', { name: 'Save note' }).click();
+  await diary.getByRole('button', { name: 'Save entry' }).click();
   await expect(diary.getByText('Reviewed Java yesterday.')).toBeVisible();
   await expect(diary.getByRole('button', { name: 'Set reminder' })).toHaveCount(0);
   await diary.getByRole('button', { name: 'Today', exact: true }).click();
@@ -235,16 +235,16 @@ test('writes, reopens, and edits diary notes from the calendar heatmap', async (
   await expect(selected).toBeFocused();
   await expect(diary.locator('.diary-entries li')).toHaveCount(0);
   await diary.getByRole('textbox', { name: 'Add a note' }).fill('Review the Java chapter tomorrow.');
-  await diary.getByRole('button', { name: 'Save note' }).click();
+  await diary.getByRole('button', { name: 'Save entry' }).click();
   await diary.getByRole('button', { name: 'Set reminder' }).click();
   await expect(diary.getByText('Email delivery is unavailable until SMTP is configured.')).toBeVisible();
   await diary.getByRole('button', { name: 'Cancel', exact: true }).click();
   await diary.getByRole('button', { name: 'Today', exact: true }).click();
   await expect(diary.locator('.diary-entries p')).toHaveText([first, 'I also reviewed variables.']);
   await diary.getByRole('button', { name: 'Edit note 1' }).click();
-  await expect(diary.getByRole('textbox', { name: 'Edit note' })).toHaveValue(first);
+  await expect(diary.getByRole('textbox', { name: 'Edit note' })).toHaveText(first.replace('\n', ''));
   await diary.getByRole('textbox', { name: 'Edit note' }).fill('Finished the Java chapter and ran the example.');
-  await diary.getByRole('button', { name: 'Save note' }).click();
+  await diary.getByRole('button', { name: 'Save entry' }).click();
   await expect(diary.getByText('Note updated.')).toBeVisible();
 
   await page.reload();
@@ -258,6 +258,47 @@ test('writes, reopens, and edits diary notes from the calendar heatmap', async (
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
+test('opens the journal from the sidebar and saves formatted entries', async ({ page }) => {
+  await createLearner(page, 'journal@example.com');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Small bites, Big shine' })).toBeVisible();
+  const navigation = page.getByRole('navigation', { name: 'Main navigation' });
+  await expect(navigation.getByRole('link').last()).toHaveAttribute('href', '/account');
+  await navigation.getByRole('link', { name: 'Study journal' }).click();
+  await expect(page).toHaveURL(/\/journal$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Study journal' })).toBeVisible();
+  await expect(navigation.getByRole('link', { name: 'Study journal' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('.diary-day[aria-current="date"]')).toContainText('Today');
+
+  await page.getByLabel('Entry title').fill('Revision notes');
+  const editor = page.getByRole('textbox', { name: 'Add a note' });
+  const bold = page.getByRole('button', { name: 'Bold', exact: true });
+  const italic = page.getByRole('button', { name: 'Italic', exact: true });
+  await bold.click();
+  await editor.pressSequentially('Key idea');
+  await bold.click();
+  await editor.press('Enter');
+  await italic.click();
+  await editor.pressSequentially('Review tomorrow');
+  await italic.click();
+  await editor.press('Enter');
+  await page.getByRole('button', { name: 'Bullet list', exact: true }).click();
+  await editor.pressSequentially('Try an example');
+  await expect(editor.locator('strong')).toHaveText('Key idea');
+  await expect(editor.locator('em')).toHaveText('Review tomorrow');
+  await expect(editor.locator('[data-list="bullet"]')).toContainText('Try an example');
+  await page.getByRole('button', { name: 'Save entry' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Note saved.' })).toBeVisible();
+  await page.reload();
+  await page.getByRole('region', { name: 'Entries' }).getByRole('button', { name: /Revision notes/ }).click();
+  const reopened = page.getByRole('textbox', { name: 'Edit note' });
+  await expect(page.getByLabel('Entry title')).toHaveValue('Revision notes');
+  await expect(reopened.locator('strong')).toHaveText('Key idea');
+  await expect(reopened.locator('em')).toHaveText('Review tomorrow');
+  await expect(reopened.locator('[data-list="bullet"]')).toContainText('Try an example');
+});
+
 test('requires sign-in for the dashboard and preserves guest notes on sign-up', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const day = new Intl.DateTimeFormat('en-CA', { dateStyle: 'short', timeZone: 'Asia/Kolkata' }).format(new Date());
@@ -267,7 +308,7 @@ test('requires sign-in for the dashboard and preserves guest notes on sign-up', 
   await page.goto('/');
   await expect(page).toHaveURL(/\/signin$/);
   await expect(page.getByRole('link', { name: 'Dashboard', exact: true })).toHaveCount(0);
-  const diary = page.getByRole('region', { name: 'Study diary' });
+  const diary = page.getByRole('region', { name: 'Study journal' });
   await expect(diary).toHaveCount(0);
 
   await page.getByRole('link', { name: 'Create an account' }).click();

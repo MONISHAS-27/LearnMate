@@ -43,7 +43,9 @@ export function openDatabase(path: string) {
       id TEXT PRIMARY KEY,
       session_id TEXT NOT NULL REFERENCES sessions(id),
       day TEXT NOT NULL,
+      title TEXT,
       note TEXT NOT NULL CHECK (note <> ''),
+      format TEXT,
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS diary_by_session_and_day ON diary_entries(session_id, day);
@@ -144,6 +146,13 @@ export function openDatabase(path: string) {
     const classroomColumns = db.prepare('PRAGMA table_info(classrooms)').all();
     if (!classroomColumns.some(({ name }) => name === 'draft')) {
       db.exec('ALTER TABLE classrooms ADD COLUMN draft INTEGER NOT NULL DEFAULT 0 CHECK (draft IN (0, 1))');
+    }
+    const diaryColumns = db.prepare('PRAGMA table_info(diary_entries)').all();
+    if (!diaryColumns.some(({ name }) => name === 'title')) {
+      db.exec('ALTER TABLE diary_entries ADD COLUMN title TEXT');
+    }
+    if (!diaryColumns.some(({ name }) => name === 'format')) {
+      db.exec('ALTER TABLE diary_entries ADD COLUMN format TEXT');
     }
     db.exec('COMMIT');
   } catch (error) {

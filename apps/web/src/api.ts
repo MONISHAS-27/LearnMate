@@ -66,7 +66,16 @@ export interface DashboardClassroom extends Classroom {
 }
 export interface Dashboard { classrooms: DashboardClassroom[]; days: ActivityDay[]; quizPassMark: number }
 export interface DiaryDayCount { day: string; count: number }
-export interface DiaryEntry { id: string; note: string; reminderTime: string | null; reminderSent: boolean }
+export type DiaryFormat = { insert: string; attributes?: { bold?: true; italic?: true; list?: 'bullet' | 'ordered' } }[];
+export interface DiaryEntry {
+  id: string;
+  title?: string;
+  note: string;
+  format?: DiaryFormat;
+  reminderTime: string | null;
+  reminderSent: boolean;
+}
+export interface DiaryEntrySummary { id: string; day: string; title: string }
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) {

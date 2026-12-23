@@ -215,11 +215,38 @@ describe('study diary', () => {
     await app!.close();
     app = undefined;
 
+    const previousSchema = new DatabaseSync(path);
+    previousSchema.exec('ALTER TABLE diary_entries DROP COLUMN title; ALTER TABLE diary_entries DROP COLUMN format;');
+    previousSchema.close();
     const restarted = await start(undefined, path, clock);
     expect((await restarted.get(day).set('Cookie', cookie).expect(200)).body).toEqual(edit.body);
     expect((await restarted.get('/api/diary?month=2026-11').set('Cookie', cookie).expect(200)).body)
       .toEqual([{ day: '2026-11-30', count: 1 }]);
     expect((await restarted.get('/api/diary?month=2026-12').set('Cookie', cookie).expect(200)).body).toEqual(month.body);
+  });
+
+  it('stores journal formatting with plain text and lists only the current session’s entries', async () => {
+    const server = await start();
+    const day = '/api/diary/2026-12-08';
+    const base = { title: 'Arrays', note: 'Core idea\nRepeat one example' };
+    const format = [
+      { insert: 'Core idea', attributes: { bold: true } },
+      { insert: '\n' },
+      { insert: 'Repeat one example', attributes: { italic: true } },
+      { insert: '\n', attributes: { list: 'bullet' } },
+    ];
+    const created = await server.post(day).send({ ...base, format }).expect(201);
+    const cookie = String(created.headers['set-cookie'][0]).split(';')[0];
+    const id = created.body[0].id;
+    expect(created.body[0]).toMatchObject({ ...base, format });
+    expect((await server.get('/api/diary/entries?month=2026-12').set('Cookie', cookie).expect(200)).body)
+      .toEqual([{ id, day: '2026-12-08', title: 'Arrays' }]);
+    expect((await server.get('/api/diary/entries?month=2026-12').expect(200)).body).toEqual([]);
+    await server.put(`${day}/${id}`).set('Cookie', cookie).send({ ...base, note: 'Different text', format }).expect(400);
+    await server.put(`${day}/${id}`).set('Cookie', cookie)
+      .send({ note: 'Link', format: [{ insert: 'Link\n', attributes: { link: 'https://example.test' } }] }).expect(400);
+    const plain = await server.put(`${day}/${id}`).set('Cookie', cookie).send({ note: 'Plain revision' }).expect(200);
+    expect(plain.body[0]).toEqual({ id, title: 'Arrays', note: 'Plain revision', reminderTime: null, reminderSent: false });
   });
 
   it('validates calendar dates and rejects empty and oversized notes', async () => {

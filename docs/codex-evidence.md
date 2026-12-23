@@ -218,6 +218,14 @@ On top of commit `8da62b4`, the production build, type checks, 35 API tests, and
 
 After rebasing onto `ab4f31a`, the production build, type checks, 45 API tests, and eight Chromium scenarios passed. The browser check also confirmed that a long account display name fit in the header at the same viewport widths.
 
+## Blush & Sage sidebar and study journal on December 24, 2026
+
+The user approved the second mockup and asked to “implement the ui put the account in bottom of sidebar in banner add text as Small bites, Big shine”. The follow-up asked to “add quill editor like bold, itallic, pointers”. The dashboard and dedicated journal use a shared sidebar, folded-paper notebook banner, and pink, peach, and sage palette. The image prompt requested only the notebook artwork from the approved mockup with abstract paper shapes.
+
+Quill supports bold, italic, and lists. The journal stores optional titles and formatting alongside the original plain text, which existing reminders continue to use. The monthly entries list follows the same session ownership as the existing diary. Existing databases add the optional journal fields without rewriting prior notes. [Journal editor](../apps/web/src/journal-editor.tsx)
+
+On top of `7d07f62`, dependency installation, type checks, the production build, 46 API tests, and nine Chromium scenarios passed. The browser scenarios checked that a formatted entry reopens after refreshing `/journal`. A production layout check covered 320–1440px and verified the desktop account position, banner artwork, and journal toolbar.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

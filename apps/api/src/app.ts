@@ -42,7 +42,18 @@ const quizInput = z.object({ answers: z.tuple([choice, choice, choice]) });
 const diaryMonthInput = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const diaryDayInput = z.iso.date();
 const diaryIdInput = z.uuid();
-const diaryNoteInput = z.object({ note: z.string().max(4000).refine((note) => note.trim().length > 0) });
+const diaryFormatInput = z.array(z.object({
+  insert: z.string().min(1).max(4001),
+  attributes: z.object({
+    bold: z.literal(true).optional(), italic: z.literal(true).optional(),
+    list: z.enum(['bullet', 'ordered']).optional(),
+  }).strict().optional(),
+}).strict()).min(1).max(4001);
+const diaryNoteInput = z.object({
+  note: z.string().max(4000).refine((note) => note.trim().length > 0),
+  title: z.string().trim().max(80).optional(),
+  format: diaryFormatInput.optional(),
+}).refine(({ note, format }) => !format || format.map(({ insert }) => insert).join('') === `${note}\n`);
 const emailInput = z.string().trim().toLowerCase().pipe(z.email().max(254));
 const credentialsInput = z.object({ email: emailInput, password: z.string().min(1).max(128) });
 const newPasswordInput = z.string().min(8).max(128);
@@ -234,6 +245,11 @@ class LearningController {
     return this.learning.diaryMonth(this.session(req, res), validate(diaryMonthInput, month));
   }
 
+  @Get('diary/entries')
+  diaryEntries(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Query('month') month: unknown) {
+    return this.learning.diaryEntries(this.session(req, res), validate(diaryMonthInput, month));
+  }
+
   @Get('diary/:day')
   diaryDay(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Param('day') day: string) {
     return this.learning.diaryDay(this.session(req, res), validate(diaryDayInput, day));
@@ -242,13 +258,13 @@ class LearningController {
   @Post('diary/:day')
   addDiaryNote(@Req() req: Request, @Res({ passthrough: true }) res: Response,
     @Param('day') day: string, @Body() body: unknown) {
-    return this.learning.addDiaryNote(this.session(req, res), validate(diaryDayInput, day), validate(diaryNoteInput, body).note);
+    return this.learning.addDiaryNote(this.session(req, res), validate(diaryDayInput, day), validate(diaryNoteInput, body));
   }
 
   @Put('diary/:day/:id')
   updateDiaryNote(@Req() req: Request, @Res({ passthrough: true }) res: Response,
     @Param('day') day: string, @Param('id') id: string, @Body() body: unknown) {
-    return this.learning.updateDiaryNote(this.session(req, res), validate(diaryDayInput, day), validate(diaryIdInput, id), validate(diaryNoteInput, body).note);
+    return this.learning.updateDiaryNote(this.session(req, res), validate(diaryDayInput, day), validate(diaryIdInput, id), validate(diaryNoteInput, body));
   }
 }
 
@@ -378,7 +394,7 @@ export async function createApp(options: {
   if (webRoot && existsSync(join(webRoot, 'index.html'))) {
     app.use(express.static(webRoot, { index: false, redirect: false }));
     app.use((req: Request, res: Response, next: () => void) => {
-      if (req.method === 'GET' && /^\/(?:$|(?:courses|signin|signup|account|verify-email|forgot-password|reset-password)\/?$|classrooms\/[^/.]+(?:\/(?:quiz|lessons\/[^/.]+))?\/?$)/.test(req.path)) {
+      if (req.method === 'GET' && /^\/(?:$|(?:courses|journal|signin|signup|account|verify-email|forgot-password|reset-password)\/?$|classrooms\/[^/.]+(?:\/(?:quiz|lessons\/[^/.]+))?\/?$)/.test(req.path)) {
         res.sendFile(join(webRoot, 'index.html'));
         return;
       }
