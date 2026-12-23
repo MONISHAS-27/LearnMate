@@ -196,6 +196,12 @@ The follow-up allows reminders later on the current India date. The server rejec
 
 A later follow-up gives diary reminders five subject lines suggested by the user. Each note keeps the same subject when delivery retries. The email opens with a message from the learner's past self, includes the full saved note, and identifies LearnMate in the footer. The capture-mail test checks the subject and complete email text.
 
+## Sign-in feedback on December 23, 2026
+
+The user clarified, “not only empty if the mail is not matched it should tell”. Sign-in now tells learners when their email has no account on the current LearnMate server and directs them to **Create an account**. A wrong password still displays the original error. Both failures return HTTP 401.
+
+Type checks, the production build, 45 API tests, and seven Chromium scenarios passed on top of `00f95fc`. The API tests covered unknown emails on empty and populated databases. Chromium checked the unknown-email message, a wrong password, and successful sign-in.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

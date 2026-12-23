@@ -32,6 +32,8 @@ it('creates a persistent account, claims existing guest data, and revokes the co
   await guest.post('/api/diary/2026-12-08').send({ note: 'My Java notes' }).expect(201);
   await guest.get('/api/dashboard').expect(401);
 
+  const emptyServer = await guest.post('/api/auth/signin').send(credentials).expect(401);
+  expect(emptyServer.body.message).toBe('No account was found for this email on this LearnMate server. Check your email or select Create an account.');
   await guest.post('/api/auth/signup').send({ ...credentials, password: 'short' }).expect(400);
   const signedUp = await guest.post('/api/auth/signup').send(credentials).expect(201);
   expect(signedUp.body).toMatchObject({ account: { email: 'student@example.test', emailVerified: false }, mailConfigured: false });
@@ -42,7 +44,10 @@ it('creates a persistent account, claims existing guest data, and revokes the co
   expect((await guest.get('/api/dashboard').expect(200)).body.classrooms[0].id).toBe(room.body.id);
   await request(server).get('/api/classrooms/' + room.body.id).set('Cookie', guestCookie).expect(404);
   await request(server).post('/api/auth/signup').send({ ...credentials, email: 'STUDENT@EXAMPLE.TEST' }).expect(409);
-  await request(server).post('/api/auth/signin').send({ ...credentials, password: 'incorrect' }).expect(401);
+  const wrongPassword = await request(server).post('/api/auth/signin').send({ ...credentials, password: 'incorrect' }).expect(401);
+  const missingAccount = await request(server).post('/api/auth/signin').send({ ...credentials, email: 'missing@example.test' }).expect(401);
+  expect(missingAccount.body).toEqual(emptyServer.body);
+  expect(wrongPassword.body.message).toBe('The email or password is incorrect.');
   await request(server).post('/api/auth/forgot-password').send({ email: credentials.email }).expect(503);
 
   const secondBrowser = request.agent(server);

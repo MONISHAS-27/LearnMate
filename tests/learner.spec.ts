@@ -295,8 +295,11 @@ test('requires sign-in for the dashboard and preserves guest notes on sign-up', 
   await page.goto('/');
   await expect(page).toHaveURL(/\/signin$/);
   await expect(diary).toHaveCount(0);
-  await signin.getByLabel('Email address').fill('learner@example.com');
+  await signin.getByLabel('Email address').fill('unregistered@example.test');
   await signin.getByLabel('Password', { exact: true }).fill('wrong-password');
+  await signin.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(signin.getByRole('alert')).toHaveText('No account was found for this email on this LearnMate server. Check your email or select Create an account.');
+  await signin.getByLabel('Email address').fill('learner@example.com');
   await signin.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(signin.getByRole('alert')).toHaveText('The email or password is incorrect.');
   await signin.getByLabel('Password', { exact: true }).fill('test-password-2026');
