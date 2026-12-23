@@ -4,17 +4,17 @@ import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, use
 import {
   Archive, ArrowLeft, ArrowRight, BookOpen, BookOpenCheck, Braces, CalendarDays,
   Check, ChevronRight, CircleCheck, Clock3, CodeXml, ExternalLink, GraduationCap, LayoutDashboard,
-  LibraryBig, ListChecks, Lock, Pencil, Plus, Sparkles, Target, Terminal, Trash2, Trophy, UserRound,
+  LibraryBig, ListChecks, Lock, NotebookPen, Pencil, Plus, Sparkles, Target, Terminal, Trash2, Trophy, UserRound,
 } from 'lucide-react';
 import { api, type Classroom, type Dashboard, type Detail, type LessonReference, type QuizResult, type StudyPlan, type Subject } from './api';
 import { AccountPage, AuthProvider, ClassroomReminder, ForgotPasswordPage, ResetPasswordPage, SignInPage, useAuth, VerifyEmailPage } from './account';
 import TopicFlowchart from './topic-flowchart';
 import LessonHighlights from './lesson-highlights';
-import StudyDiary from './study-diary';
 import { useData } from './use-data';
 import './style.css';
 
 const Activity = lazy(() => import('./activity'));
+const StudyDiary = lazy(() => import('./study-diary'));
 const DashboardOverview = lazy(() => import('./dashboard-analytics').then(({ DashboardOverview }) => ({ default: DashboardOverview })));
 const SubjectAnalytics = lazy(() => import('./dashboard-analytics').then(({ SubjectAnalytics }) => ({ default: SubjectAnalytics })));
 const CourseFlowchart = lazy(() => import('./course-flowchart'));
@@ -40,27 +40,42 @@ function Shell({ children }: { children: ReactNode }) {
   const account = data?.account;
   const accountName = account ? account.displayName ?? account.email.split('@', 1)[0] : 'Sign in';
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
-  return <>
+  return <div className="app-shell">
     <a className="skip" href="#main-content">Skip to content</a>
-    <header className="topbar">
-      <div className="topbar-inner">
-        <Link to="/" className="brand" aria-label="StudieBerry home">
-          <span className="brand-icon"><BookOpen size={21} aria-hidden="true" /></span>
-          <span>Studie<span className="brand-accent">Berry</span></span>
-        </Link>
-        <nav aria-label="Main navigation">
-          {account && <NavLink to="/" end><LayoutDashboard size={17} /> Dashboard</NavLink>}
-          <NavLink to="/courses"><LibraryBig size={17} /> Courses</NavLink>
-          {data && <NavLink className="account-link" to={account ? '/account' : '/signin'} title={accountName}>
-            <UserRound size={17} aria-hidden="true" /><span>{accountName}</span>
-          </NavLink>}
-        </nav>
-        <Link className="button secondary top-action" to="/courses"><Plus size={16} /> New classroom</Link>
-      </div>
+    <header className="sidebar">
+      <Link to="/" className="brand" aria-label="StudieBerry home">
+        <span className="brand-icon"><BookOpen size={21} aria-hidden="true" /></span>
+        <span>Studie<span className="brand-accent">Berry</span></span>
+      </Link>
+      <nav aria-label="Main navigation">
+        {account && <NavLink to="/" end><LayoutDashboard size={18} aria-hidden="true" /> Dashboard</NavLink>}
+        <NavLink to="/courses"><LibraryBig size={18} aria-hidden="true" /> Courses</NavLink>
+        {account && <NavLink to="/journal"><NotebookPen size={18} aria-hidden="true" /> Study journal</NavLink>}
+        <Link className="button primary sidebar-action" to="/courses"><Plus size={17} aria-hidden="true" /> New classroom</Link>
+        {data && <NavLink className="account-link" to={account ? '/account' : '/signin'} title={accountName}>
+          <span className="account-icon"><UserRound size={18} aria-hidden="true" /></span>
+          <span className="sidebar-account-name">{account && <small aria-hidden="true">Account</small>}<span>{accountName}</span></span>
+        </NavLink>}
+      </nav>
     </header>
-    <main id="main-content" className="page">{children}</main>
-    <footer className="footer"><BookOpen size={15} /> StudieBerry</footer>
-  </>;
+    <div className="site-content">
+      <main id="main-content" className="page">{children}</main>
+      <footer className="footer"><BookOpen size={15} aria-hidden="true" /> StudieBerry</footer>
+    </div>
+  </div>;
+}
+
+function StudyBanner({ journal = false }: { journal?: boolean }) {
+  return <section className={`hero${journal ? ' journal-hero' : ''}`}>
+    <div className="hero-art" aria-hidden="true" />
+    <div className="hero-copy">
+      {journal ? <h1>Study journal</h1> : <h2>Small bites, Big shine</h2>}
+      {journal ? <p>Small bites, Big shine</p> : <>
+        <p>Build a study plan that fits your day.</p>
+        <Link className="button primary" to="/courses">Explore courses <ArrowRight size={17} aria-hidden="true" /></Link>
+      </>}
+    </div>
+  </section>;
 }
 
 function ClassroomCard({ classroom }: { classroom: Classroom }) {
@@ -91,25 +106,12 @@ function DashboardPage() {
   const quizzes = data.classrooms.filter(({ bestScore }) => bestScore !== null && bestScore >= data.quizPassMark).length;
   return <>
     <div className="page-heading dashboard-heading">
-      <div><h1>Learning dashboard</h1><p>Track your progress and keep a study diary.</p></div>
+      <div><h1>Learning dashboard</h1><p>See your progress and pick up where you left off.</p></div>
       <div className="dashboard-actions">
-        <a className="button secondary" href="#study-diary"><CalendarDays size={17} aria-hidden="true" /> Study diary</a>
-        {hasClassrooms && <Link className="button primary" to="/courses">Explore courses</Link>}
+        <Link className="button secondary" to="/journal"><CalendarDays size={17} aria-hidden="true" /> Open study journal</Link>
       </div>
     </div>
-    {!hasClassrooms && <section className="hero">
-      <div className="hero-copy"><span className="hero-tag"><Sparkles size={15} /> AI Study Planner</span>
-        <h2>Make time to learn.</h2><p>Choose a course and get a study plan that fits your goal and daily schedule.</p>
-        <Link className="button primary" to="/courses">Explore courses <ArrowRight size={17} /></Link>
-      </div>
-      <div className="hero-art" aria-hidden="true">
-        <div className="art-ring ring-outer" /><div className="art-ring ring-inner" />
-        <span className="art-star star-top"><Sparkles size={34} /></span>
-        <span className="art-star star-bottom"><Check size={28} /></span>
-        <span className="art-paper"><BookOpen size={76} strokeWidth={1.3} /><i /><i /></span>
-        <span className="art-dot" />
-      </div>
-    </section>}
+    <StudyBanner />
     <div className="stats">
       {[[LibraryBig, data.classrooms.length, 'Subjects enrolled'], [BookOpenCheck, lessons, 'Lessons completed'], [Trophy, quizzes, 'Quizzes passed']].map(([Icon, value, label], index) => {
         const Glyph = Icon as typeof LibraryBig;
@@ -117,10 +119,14 @@ function DashboardPage() {
           <div><strong>{String(value)}</strong><span>{String(label)}</span></div></div>;
       })}
     </div>
-    {hasClassrooms && <Suspense fallback={<p className="notice" role="status">Loading dashboard charts…</p>}>
-      <DashboardOverview classrooms={data.classrooms} days={data.days} />
-    </Suspense>}
-    <StudyDiary today={data.days[data.days.length - 1].date} />
+    <div className="dashboard-journal">
+      <Suspense fallback={<p className="notice" role="status">Loading journal…</p>}>
+        <StudyDiary today={data.days[data.days.length - 1].date} />
+      </Suspense>
+      <Suspense fallback={<p className="notice" role="status">Loading weekly activity…</p>}>
+        <Activity days={data.days} />
+      </Suspense>
+    </div>
     <div className={`dashboard-grid${hasClassrooms ? ' dashboard-with-analytics' : ''}`}>
       <section aria-labelledby="classrooms-heading">
         <div className="section-heading"><h2 id="classrooms-heading">My classrooms</h2><Link className="text-link" to="/courses">Browse courses <ArrowRight size={15} /></Link></div>
@@ -134,10 +140,13 @@ function DashboardPage() {
             {!showArchived && <Link className="button secondary" to="/courses"><Plus size={16} /> Start a classroom</Link>}
           </div>}
       </section>
-      <Suspense fallback={<p className="notice" role="status">Loading progress…</p>}>
-        {hasClassrooms ? <SubjectAnalytics classrooms={data.classrooms} quizPassMark={data.quizPassMark} /> : <Activity days={data.days} />}
-      </Suspense>
+      {hasClassrooms && <Suspense fallback={<p className="notice" role="status">Loading progress…</p>}>
+        <SubjectAnalytics classrooms={data.classrooms} quizPassMark={data.quizPassMark} />
+      </Suspense>}
     </div>
+    {hasClassrooms && <Suspense fallback={<p className="notice" role="status">Loading dashboard charts…</p>}>
+      <DashboardOverview classrooms={data.classrooms} />
+    </Suspense>}
   </>;
 }
 
@@ -145,6 +154,18 @@ function DashboardRoute() {
   const { data, error, retry } = useAuth();
   if (!data) return <Notice error={error} retry={retry} />;
   return data.account ? <DashboardPage /> : <Navigate to="/signin" replace />;
+}
+
+function JournalRoute() {
+  const { data, error, retry } = useAuth();
+  if (!data) return <Notice error={error} retry={retry} />;
+  if (!data.account) return <Navigate to="/signin" replace />;
+  return <>
+    <StudyBanner journal />
+    <Suspense fallback={<p className="notice" role="status">Loading journal…</p>}>
+      <StudyDiary standalone />
+    </Suspense>
+  </>;
 }
 
 type ClassroomSettings = Pick<Classroom, 'goal' | 'dailyMinutes'>;
@@ -699,6 +720,7 @@ function App() {
   const { data } = useAuth();
   return <Shell><Routes key={data?.account?.id ?? 'guest'}>
     <Route path="/" element={<DashboardRoute />} />
+    <Route path="/journal" element={<JournalRoute />} />
     <Route path="/courses" element={<CoursesPage />} />
     <Route path="/classrooms/:id" element={<ClassroomPage />} />
     <Route path="/classrooms/:id/lessons/:lessonId" element={<LessonPage />} />

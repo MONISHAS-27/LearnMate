@@ -4,7 +4,6 @@ import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, LabelList, Pie, PieChart,
   ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
-import Activity from './activity';
 import type { Dashboard, DashboardClassroom } from './api';
 
 const dateLabel = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -61,11 +60,10 @@ function CourseComparison({ classrooms }: { classrooms: DashboardClassroom[] }) 
   </section>;
 }
 
-export function DashboardOverview({ classrooms, days }: Pick<Dashboard, 'classrooms' | 'days'>) {
+export function DashboardOverview({ classrooms }: Pick<Dashboard, 'classrooms'>) {
   return <div className="analytics-overview">
     <ClassroomDistribution classrooms={classrooms} />
     <CourseComparison classrooms={classrooms} />
-    <Activity days={days} />
   </div>;
 }
 

@@ -1,12 +1,14 @@
-import { Bell, BookOpen, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
+import { Bell, CalendarDays, ChevronLeft, ChevronRight, NotebookPen, Pencil } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from './account';
-import { api, type DiaryDayCount, type DiaryEntry } from './api';
+import { api, type DiaryDayCount, type DiaryEntry, type DiaryEntrySummary } from './api';
+import { FormattedEntry, JournalEditor, type JournalContent } from './journal-editor';
 import { useData } from './use-data';
 
 const monthLabel = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const dayLabel = new Intl.DateTimeFormat('en-IN', { dateStyle: 'full', timeZone: 'UTC' });
+const entryDate = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const indiaDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', dateStyle: 'short' });
 const indiaTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -20,10 +22,10 @@ function noteCount(count: number) {
   return `${count} ${count === 1 ? 'note' : 'notes'}`;
 }
 
-export default function StudyDiary({ today }: { today: string }) {
+export default function StudyDiary({ today = indiaDate.format(Date.now()), standalone = false }: { today?: string; standalone?: boolean }) {
   const { data: auth } = useAuth();
   const [selectedDay, setSelectedDay] = useState(today);
-  const [drafts, setDrafts] = useState<Record<string, string | undefined>>({});
+  const [drafts, setDrafts] = useState<Record<string, { title?: string; content?: JournalContent } | undefined>>({});
   const [editingByDay, setEditingByDay] = useState<Record<string, string | undefined>>({});
   const [reminder, setReminder] = useState<{ id: string; time: string }>();
   const [reminderClock, setReminderClock] = useState(Date.now);
@@ -33,7 +35,7 @@ export default function StudyDiary({ today }: { today: string }) {
   const [error, setError] = useState('');
   const selectedButton = useRef<HTMLButtonElement>(null);
   const focusSelected = useRef(false);
-  const editor = useRef<HTMLTextAreaElement>(null);
+  const editor = useRef<HTMLDivElement>(null);
 
   const month = selectedDay.slice(0, 7);
   const first = calendarDate(`${month}-01`);
@@ -42,12 +44,16 @@ export default function StudyDiary({ today }: { today: string }) {
   monthEnd.setUTCMonth(monthEnd.getUTCMonth() + 1, 0);
   const monthDays = Array.from({ length: monthEnd.getUTCDate() }, (_, index) => `${month}-${String(index + 1).padStart(2, '0')}`);
   const monthData = useData<DiaryDayCount[]>(`/diary?month=${month}`);
+  const savedEntries = useData<DiaryEntrySummary[]>(standalone ? `/diary/entries?month=${month}` : null);
   const dayPath = `/diary/${selectedDay}`;
   const dayData = useData<DiaryEntry[]>(dayPath);
   const counts = new Map(monthData.data?.map(({ day, count }) => [day, count]));
   const editingId = editingByDay[selectedDay];
   const draftKey = editingId ?? selectedDay;
-  const draft = drafts[draftKey] ?? '';
+  const editingEntry = dayData.data?.find(({ id }) => id === editingId);
+  const content = drafts[draftKey]?.content ?? editingEntry ?? { note: '' };
+  const noteTooLong = content.note.length > 4000;
+  const title = drafts[draftKey]?.title ?? editingEntry?.title ?? '';
   const busy = pending !== undefined;
   const currentIndiaDate = indiaDate.format(reminderClock);
   const reminderDateAllowed = selectedDay >= today && selectedDay >= currentIndiaDate;
@@ -96,11 +102,9 @@ export default function StudyDiary({ today }: { today: string }) {
     select(next.toISOString().slice(0, 10));
   }
 
-  function edit(entry: DiaryEntry) {
-    setDrafts((current) => ({ ...current, [entry.id]: current[entry.id] ?? entry.note }));
-    setEditingByDay((current) => ({ ...current, [selectedDay]: entry.id }));
-    setError('');
-    setMessage('');
+  function openEntry(day: string, id: string) {
+    select(day);
+    setEditingByDay((current) => ({ ...current, [day]: id }));
     editor.current?.focus();
   }
 
@@ -111,13 +115,13 @@ export default function StudyDiary({ today }: { today: string }) {
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!draft.trim() || busy) return;
+    if (!dayData.data || !content.note.trim() || noteTooLong || busy) return;
     setPending('note');
     setError('');
     setMessage('');
     try {
       const entries = await api<DiaryEntry[]>(editingId ? `${dayPath}/${editingId}` : dayPath, {
-        method: editingId ? 'PUT' : 'POST', body: { note: draft },
+        method: editingId ? 'PUT' : 'POST', body: { note: content.note, format: content.format, title },
       });
       dayData.update(entries);
       if (monthData.data) {
@@ -125,6 +129,7 @@ export default function StudyDiary({ today }: { today: string }) {
       } else {
         monthData.retry();
       }
+      if (standalone) savedEntries.retry();
       clearDraft();
       setMessage(editingId ? 'Note updated.' : 'Note saved.');
     } catch (failure) {
@@ -151,49 +156,85 @@ export default function StudyDiary({ today }: { today: string }) {
     }
   }
 
-  return <section className="panel study-diary" id="study-diary" aria-labelledby="study-diary-heading">
-    <div className="section-heading diary-heading">
-      <div><h2 id="study-diary-heading">Study diary</h2><p>Choose a date to read or add notes. Note it, Make it !!!</p></div>
-      <button className="button secondary" type="button" onClick={() => select(today)} disabled={busy}>Today</button>
-    </div>
+  return <section className={`study-diary ${standalone ? 'diary-standalone' : 'panel'}`} id="study-diary" aria-labelledby="study-diary-heading">
+    <h2 id="study-diary-heading" className={standalone ? 'sr-only' : 'diary-heading'}>Study journal</h2>
     <div className="diary-layout">
-      <div className="diary-calendar">
-        <div className="diary-month-controls">
-          <button className="button secondary" type="button" aria-label="Previous month" onClick={() => changeMonth(-1)} disabled={busy || month === '0000-01'}><ChevronLeft size={18} /></button>
-          <h3 id="diary-month-heading" aria-live="polite">{monthLabel.format(first)}</h3>
-          <button className="button secondary" type="button" aria-label="Next month" onClick={() => changeMonth(1)} disabled={busy || month === '9999-12'}><ChevronRight size={18} /></button>
+      <div className="diary-sidebar">
+        <div className="diary-calendar">
+          <div className="diary-month-controls">
+            <button className="button secondary" type="button" aria-label="Previous month" onClick={() => changeMonth(-1)} disabled={busy || month === '0000-01'}><ChevronLeft size={18} /></button>
+            <h3 id="diary-month-heading" aria-live="polite">{monthLabel.format(first)}</h3>
+            <button className="button secondary" type="button" aria-label="Next month" onClick={() => changeMonth(1)} disabled={busy || month === '9999-12'}><ChevronRight size={18} /></button>
+          </div>
+          <div className="diary-weekdays" aria-hidden="true">{weekdays.map((day) => <span key={day}>{day}</span>)}</div>
+          <div className="diary-days" role="group" aria-labelledby="diary-month-heading">
+            {monthDays.map((day, index) => {
+              const count = counts.get(day) ?? 0;
+              const selected = day === selectedDay;
+              const isToday = day === today;
+              return <button className="diary-day" key={day} type="button" ref={selected ? selectedButton : undefined}
+                tabIndex={selected ? 0 : -1} aria-pressed={selected} aria-current={isToday ? 'date' : undefined}
+                aria-label={[dayLabel.format(calendarDate(day)), isToday && 'today', monthData.data && noteCount(count)].filter(Boolean).join(', ')}
+                data-level={Math.min(count, 4)}
+                style={index === 0 ? { gridColumnStart: startColumn + 1 } : undefined}
+                onClick={() => select(day)} onKeyDown={moveDay} disabled={busy}>
+                <span>{index + 1}</span>
+                {isToday && <small className="today-label" aria-hidden="true">Today</small>}
+                {!isToday && count > 0 && <small className="diary-count" aria-hidden="true">{count}</small>}
+              </button>;
+            })}
+          </div>
+          <div className="diary-calendar-footer">
+            <button className="button secondary" type="button" onClick={() => select(today)} disabled={busy}>Today</button>
+            <span className="diary-legend"><i aria-hidden="true" /> Saved entries</span>
+          </div>
+          {monthData.error && <p className="error" role="alert">Calendar counts could not load. <button className="text-link" onClick={monthData.retry}>Retry</button></p>}
         </div>
-        <div className="diary-weekdays" aria-hidden="true">{weekdays.map((day) => <span key={day}>{day}</span>)}</div>
-        <div className="diary-days" role="group" aria-labelledby="diary-month-heading">
-          {monthDays.map((day, index) => {
-            const count = counts.get(day) ?? 0;
-            const selected = day === selectedDay;
-            return <button className="diary-day" key={day} type="button" ref={selected ? selectedButton : undefined}
-              tabIndex={selected ? 0 : -1} aria-pressed={selected} aria-current={day === today ? 'date' : undefined}
-              aria-label={[dayLabel.format(calendarDate(day)), monthData.data && noteCount(count)].filter(Boolean).join(', ')} data-level={Math.min(count, 4)}
-              style={index === 0 ? { gridColumnStart: startColumn + 1 } : undefined}
-              onClick={() => select(day)} onKeyDown={moveDay} disabled={busy}>
-              <span>{index + 1}</span>{count > 0 && <small aria-hidden="true">{count}</small>}
-            </button>;
-          })}
-        </div>
-        <div className="diary-legend"><span>Notes per day</span>{[0, 1, 2, 3, 4].map((level) =>
-          <span className="diary-swatch" data-level={level} key={level}>{level === 4 ? '4+' : level}</span>)}</div>
-        {monthData.error && <p className="error" role="alert">Calendar counts could not load. <button className="text-link" onClick={monthData.retry}>Retry</button></p>}
+        {standalone && <section className="panel diary-index" aria-labelledby="diary-index-heading">
+          <h3 id="diary-index-heading">Entries</h3>
+          {savedEntries.error ? <p className="error" role="alert">Entries could not load. <button className="text-link" onClick={savedEntries.retry}>Retry</button></p>
+            : !savedEntries.data ? <p role="status">Loading entries…</p>
+            : !savedEntries.data.length ? <p>No entries this month.</p>
+            : <ul>{savedEntries.data.map((entry) => <li key={entry.id}>
+              <button className="diary-index-entry" type="button" disabled={busy} onClick={() => openEntry(entry.day, entry.id)}>
+                <span className="heading-icon"><NotebookPen size={17} aria-hidden="true" /></span>
+                <span><strong dir="auto">{entry.title || 'Untitled entry'}</strong><small>{entryDate.format(calendarDate(entry.day))}</small></span>
+                <ChevronRight size={16} aria-hidden="true" />
+              </button>
+            </li>)}</ul>}
+        </section>}
       </div>
       <section className="diary-notes" aria-labelledby="diary-day-heading" aria-busy={busy}>
         <div className="section-heading diary-date-heading">
+          <span className="heading-icon"><CalendarDays size={19} aria-hidden="true" /></span>
           <div><h3 id="diary-day-heading">{dayLabel.format(calendarDate(selectedDay))}</h3>
             {dayData.data && <p>{noteCount(dayData.data.length)}</p>}
           </div>
-          <span className="heading-icon"><BookOpen size={19} aria-hidden="true" /></span>
         </div>
         {dayData.error && <p className="error" role="alert">Notes could not load. <button className="text-link" onClick={dayData.retry}>Retry</button></p>}
         {!dayData.data && !dayData.error && <p className="notice" role="status">Loading notes…</p>}
+        <form className="diary-form" onSubmit={save}>
+          <label htmlFor="diary-title">Entry title <span>(optional)</span></label>
+          <input id="diary-title" type="text" value={title} maxLength={80} dir="auto" disabled={busy}
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              setDrafts((current) => ({ ...current, [draftKey]: { ...current[draftKey], title: value } }));
+            }} />
+          <JournalEditor content={content} editorRef={editor} label={editingId ? 'Edit note' : 'Add a note'} disabled={busy}
+            onChange={(value) => setDrafts((current) => ({ ...current, [draftKey]: { ...current[draftKey], content: value } }))} />
+          {noteTooLong && <p className="error" role="alert">Entries can contain up to 4,000 characters.</p>}
+          {error && <p className="error" role="alert">{error}</p>}
+          <div className="diary-actions">
+            <span role="status">{message}</span>
+            {editingId && <button className="button secondary" type="button" disabled={busy} onClick={() => { clearDraft(); setError(''); }}>Cancel edit</button>}
+            <button className="button primary" disabled={busy || !dayData.data || !content.note.trim() || noteTooLong}>{pending === 'note' ? 'Saving…' : 'Save entry'}</button>
+          </div>
+        </form>
         {dayData.data && dayData.data.length > 0 && <ul className="diary-entries">{dayData.data.map((entry, index) => <li key={entry.id}>
-          <p dir="auto">{entry.note}</p>
+          {entry.title && <strong dir="auto">{entry.title}</strong>}
+          {entry.format ? <FormattedEntry format={entry.format} /> : <p dir="auto">{entry.note}</p>}
           <div className="diary-entry-actions">
-            <button className="text-link" type="button" onClick={() => edit(entry)} disabled={busy} aria-label={`Edit note ${index + 1}`}><Pencil size={14} /> Edit</button>
+            <button className="text-link" type="button" onClick={() => openEntry(selectedDay, entry.id)} disabled={busy} aria-label={`Edit note ${index + 1}`}><Pencil size={14} /> Edit</button>
             {reminderDateAllowed && !entry.reminderSent && <button className="text-link" type="button" aria-expanded={reminderId === entry.id} disabled={busy}
               onClick={() => {
                 setReminderClock(Date.now());
@@ -226,18 +267,6 @@ export default function StudyDiary({ today }: { today: string }) {
             {reminderError && <p className="error" role="alert">{reminderError}</p>}
           </div>}
         </li>)}</ul>}
-        <form className="diary-form" onSubmit={save}>
-          <label htmlFor="diary-note">{editingId ? 'Edit note' : 'Add a note'}</label>
-          <textarea id="diary-note" ref={editor} value={draft} required maxLength={4000} rows={4} dir="auto"
-            placeholder="For example, I finished the first Java lesson today."
-            onChange={(event) => setDrafts((current) => ({ ...current, [draftKey]: event.target.value }))} disabled={busy} />
-          {error && <p className="error" role="alert">{error}</p>}
-          <div className="diary-actions">
-            <span role="status">{message}</span>
-            {editingId && <button className="button secondary" type="button" disabled={busy} onClick={() => { clearDraft(); setError(''); }}>Cancel edit</button>}
-            <button className="button primary" disabled={busy || !dayData.data || !draft.trim()}>{pending === 'note' ? 'Saving…' : 'Save note'}</button>
-          </div>
-        </form>
       </section>
     </div>
   </section>;

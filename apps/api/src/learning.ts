@@ -620,26 +620,40 @@ export class Learning {
     `).all(sessionId, `${month}-01`, `${month}-31`).map(({ day, count }) => ({ day: String(day), count: Number(count) }));
   }
 
+  diaryEntries(sessionId: string, month: string) {
+    return this.db.prepare(`
+      SELECT id, day, title, substr(note, 1, 120) AS preview FROM diary_entries
+      WHERE session_id = ? AND day BETWEEN ? AND ? ORDER BY day DESC, created_at DESC, rowid DESC
+    `).all(sessionId, `${month}-01`, `${month}-31`).map(({ id, day, title, preview }) => ({
+      id: String(id), day: String(day),
+      title: typeof title === 'string' ? title : String(preview).trim().replace(/\s+/g, ' ').slice(0, 80),
+    }));
+  }
+
   diaryDay(sessionId: string, day: string) {
     return this.db.prepare(`
-      SELECT entry.id, entry.note, reminder.reminder_time, reminder.sent_at FROM diary_entries AS entry
+      SELECT entry.id, entry.title, entry.note, entry.format, reminder.reminder_time, reminder.sent_at FROM diary_entries AS entry
       LEFT JOIN diary_reminders AS reminder ON reminder.note_id = entry.id
       WHERE entry.session_id = ? AND entry.day = ? ORDER BY entry.created_at, entry.rowid
-    `).all(sessionId, day).map(({ id, note, reminder_time, sent_at }) => ({
-      id: String(id), note: String(note), reminderTime: typeof reminder_time === 'string' ? reminder_time : null,
+    `).all(sessionId, day).map(({ id, title, note, format, reminder_time, sent_at }) => ({
+      id: String(id), ...(typeof title === 'string' ? { title } : {}),
+      ...(typeof format === 'string' ? { format: JSON.parse(format) } : {}),
+      note: String(note), reminderTime: typeof reminder_time === 'string' ? reminder_time : null,
       reminderSent: sent_at !== null,
     }));
   }
 
-  addDiaryNote(sessionId: string, day: string, note: string) {
-    this.db.prepare('INSERT INTO diary_entries (id, session_id, day, note, created_at) VALUES (?, ?, ?, ?, ?)')
-      .run(randomUUID(), sessionId, day, note, this.clock().toISOString());
+  addDiaryNote(sessionId: string, day: string, { note, title, format }: { note: string; title?: string; format?: object[] }) {
+    this.db.prepare('INSERT INTO diary_entries (id, session_id, day, title, note, format, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(randomUUID(), sessionId, day, title || null, note, format ? JSON.stringify(format) : null, this.clock().toISOString());
     return this.diaryDay(sessionId, day);
   }
 
-  updateDiaryNote(sessionId: string, day: string, id: string, note: string) {
-    const { changes } = this.db.prepare('UPDATE diary_entries SET note = ? WHERE id = ? AND session_id = ? AND day = ?')
-      .run(note, id, sessionId, day);
+  updateDiaryNote(sessionId: string, day: string, id: string, { note, title, format }: { note: string; title?: string; format?: object[] }) {
+    const { changes } = this.db.prepare(`
+      UPDATE diary_entries SET note = ?, format = ?, title = CASE WHEN ? IS NULL THEN title ELSE NULLIF(?, '') END
+      WHERE id = ? AND session_id = ? AND day = ?
+    `).run(note, format ? JSON.stringify(format) : null, title ?? null, title ?? null, id, sessionId, day);
     if (!changes) throw new NotFoundException('Diary note not found.');
     return this.diaryDay(sessionId, day);
   }
