@@ -1,4 +1,4 @@
-import { Bell, CalendarDays, ChevronLeft, ChevronRight, NotebookPen, Pencil } from 'lucide-react';
+import { Bell, CalendarDays, ChevronLeft, ChevronRight, NotebookPen, Pencil, Plus } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from './account';
@@ -14,6 +14,8 @@ const indiaTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', h
 const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const arrowDays: Record<string, number | undefined> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
 
+type NotebookView = { entryId?: string; composing?: 'new' | 'edit'; turn?: 'forward' | 'backward' };
+
 function calendarDate(day: string) {
   return new Date(`${day}T00:00:00Z`);
 }
@@ -26,7 +28,7 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
   const { data: auth } = useAuth();
   const [selectedDay, setSelectedDay] = useState(today);
   const [drafts, setDrafts] = useState<Record<string, { title?: string; content?: JournalContent } | undefined>>({});
-  const [editingByDay, setEditingByDay] = useState<Record<string, string | undefined>>({});
+  const [view, setView] = useState<NotebookView>({});
   const [reminder, setReminder] = useState<{ id: string; time: string }>();
   const [reminderClock, setReminderClock] = useState(Date.now);
   const [reminderError, setReminderError] = useState('');
@@ -36,6 +38,9 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
   const selectedButton = useRef<HTMLButtonElement>(null);
   const focusSelected = useRef(false);
   const editor = useRef<HTMLDivElement>(null);
+  const focusEditor = useRef(false);
+  const notebookPaper = useRef<HTMLElement>(null);
+  const focusPaper = useRef(false);
 
   const month = selectedDay.slice(0, 7);
   const first = calendarDate(`${month}-01`);
@@ -48,9 +53,14 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
   const dayPath = `/diary/${selectedDay}`;
   const dayData = useData<DiaryEntry[]>(dayPath);
   const counts = new Map(monthData.data?.map(({ day, count }) => [day, count]));
-  const editingId = editingByDay[selectedDay];
+  const entries = dayData.data ?? [];
+  // The API returns each day's entries in save order, including notes saved before the redesign.
+  const pageIndex = Math.max(0, entries.findIndex(({ id }) => id === view.entryId));
+  const entry = entries[pageIndex];
+  const editingEntry = view.composing === 'edit' ? entry : undefined;
+  const editingId = editingEntry?.id;
   const draftKey = editingId ?? selectedDay;
-  const editingEntry = dayData.data?.find(({ id }) => id === editingId);
+  const showEditor = Boolean(dayData.data && (!entry || view.composing));
   const content = drafts[draftKey]?.content ?? editingEntry ?? { note: '' };
   const noteTooLong = content.note.length > 4000;
   const title = drafts[draftKey]?.title ?? editingEntry?.title ?? '';
@@ -70,18 +80,38 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
   }, [selectedDay]);
 
   useEffect(() => {
+    if (showEditor && focusEditor.current) {
+      editor.current?.focus();
+      focusEditor.current = false;
+    }
+  }, [showEditor]);
+
+  useEffect(() => {
+    if (focusPaper.current && notebookPaper.current) {
+      notebookPaper.current.focus();
+      focusPaper.current = false;
+    }
+  }, [view, entry]);
+
+  useEffect(() => {
     if (!reminderId || !reminderDateAllowed) return;
     const timer = setInterval(() => setReminderClock(Date.now()), 10_000);
     return () => clearInterval(timer);
   }, [reminderId, reminderDateAllowed]);
 
-  function select(day: string) {
-    setSelectedDay(day);
+  function resetFeedback() {
     setReminderClock(Date.now());
     setReminder(undefined);
     setReminderError('');
     setError('');
     setMessage('');
+  }
+
+  function select(day: string, entryId?: string) {
+    focusPaper.current = Boolean(entryId);
+    setSelectedDay(day);
+    setView({ entryId });
+    resetFeedback();
   }
 
   function changeMonth(offset: number) {
@@ -102,15 +132,21 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
     select(next.toISOString().slice(0, 10));
   }
 
-  function openEntry(day: string, id: string) {
-    select(day);
-    setEditingByDay((current) => ({ ...current, [day]: id }));
-    editor.current?.focus();
+  function turnPage(offset: -1 | 1) {
+    const nextEntry = entries[pageIndex + offset];
+    if (!nextEntry || busy) return;
+    setView({ entryId: nextEntry.id, turn: offset === 1 ? 'forward' : 'backward' });
+    resetFeedback();
+  }
+
+  function compose(composing: 'new' | 'edit') {
+    focusEditor.current = true;
+    setView({ entryId: entry?.id, composing });
+    resetFeedback();
   }
 
   function clearDraft() {
     setDrafts((current) => ({ ...current, [draftKey]: undefined }));
-    if (editingId) setEditingByDay((current) => ({ ...current, [selectedDay]: undefined }));
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -120,17 +156,18 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
     setError('');
     setMessage('');
     try {
-      const entries = await api<DiaryEntry[]>(editingId ? `${dayPath}/${editingId}` : dayPath, {
+      const updatedEntries = await api<DiaryEntry[]>(editingId ? `${dayPath}/${editingId}` : dayPath, {
         method: editingId ? 'PUT' : 'POST', body: { note: content.note, format: content.format, title },
       });
-      dayData.update(entries);
+      dayData.update(updatedEntries);
       if (monthData.data) {
-        monthData.update([...monthData.data.filter(({ day }) => day !== selectedDay), { day: selectedDay, count: entries.length }]);
+        monthData.update([...monthData.data.filter(({ day }) => day !== selectedDay), { day: selectedDay, count: updatedEntries.length }]);
       } else {
         monthData.retry();
       }
       if (standalone) savedEntries.retry();
       clearDraft();
+      setView({ entryId: editingId ?? updatedEntries.at(-1)?.id });
       setMessage(editingId ? 'Note updated.' : 'Note saved.');
     } catch (failure) {
       setError((failure as Error).message);
@@ -195,10 +232,11 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
           {savedEntries.error ? <p className="error" role="alert">Entries could not load. <button className="text-link" onClick={savedEntries.retry}>Retry</button></p>
             : !savedEntries.data ? <p role="status">Loading entries…</p>
             : !savedEntries.data.length ? <p>No entries this month.</p>
-            : <ul>{savedEntries.data.map((entry) => <li key={entry.id}>
-              <button className="diary-index-entry" type="button" disabled={busy} onClick={() => openEntry(entry.day, entry.id)}>
+            : <ul>{savedEntries.data.map((item) => <li key={item.id}>
+              <button className="diary-index-entry" type="button" disabled={busy} onClick={() => select(item.day, item.id)}
+                aria-current={item.id === entry?.id && !showEditor ? 'page' : undefined}>
                 <span className="heading-icon"><NotebookPen size={17} aria-hidden="true" /></span>
-                <span><strong dir="auto">{entry.title || 'Untitled entry'}</strong><small>{entryDate.format(calendarDate(entry.day))}</small></span>
+                <span><strong dir="auto">{item.title || 'Untitled entry'}</strong><small>{entryDate.format(calendarDate(item.day))}</small></span>
                 <ChevronRight size={16} aria-hidden="true" />
               </button>
             </li>)}</ul>}
@@ -208,12 +246,15 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
         <div className="section-heading diary-date-heading">
           <span className="heading-icon"><CalendarDays size={19} aria-hidden="true" /></span>
           <div><h3 id="diary-day-heading">{dayLabel.format(calendarDate(selectedDay))}</h3>
-            {dayData.data && <p>{noteCount(dayData.data.length)}</p>}
+            {dayData.data && <p>{noteCount(entries.length)}</p>}
           </div>
+          {entry && !showEditor && <button className="button secondary diary-new-entry" type="button" disabled={busy} onClick={() => compose('new')}>
+            <Plus size={16} aria-hidden="true" /> New entry
+          </button>}
         </div>
         {dayData.error && <p className="error" role="alert">Notes could not load. <button className="text-link" onClick={dayData.retry}>Retry</button></p>}
         {!dayData.data && !dayData.error && <p className="notice" role="status">Loading notes…</p>}
-        <form className="diary-form" onSubmit={save}>
+        {showEditor && <form className="diary-form" onSubmit={save}>
           <label htmlFor="diary-title">Entry title <span>(optional)</span></label>
           <input id="diary-title" type="text" value={title} maxLength={80} dir="auto" disabled={busy}
             onChange={(event) => {
@@ -225,16 +266,34 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
           {noteTooLong && <p className="error" role="alert">Entries can contain up to 4,000 characters.</p>}
           {error && <p className="error" role="alert">{error}</p>}
           <div className="diary-actions">
-            <span role="status">{message}</span>
-            {editingId && <button className="button secondary" type="button" disabled={busy} onClick={() => { clearDraft(); setError(''); }}>Cancel edit</button>}
+            {entry && <button className="button secondary" type="button" disabled={busy} onClick={() => {
+              clearDraft();
+              setView({ entryId: entry.id });
+              resetFeedback();
+            }}>{editingId ? 'Cancel edit' : 'Cancel new entry'}</button>}
             <button className="button primary" disabled={busy || !dayData.data || !content.note.trim() || noteTooLong}>{pending === 'note' ? 'Saving…' : 'Save entry'}</button>
           </div>
-        </form>
-        {dayData.data && dayData.data.length > 0 && <ul className="diary-entries">{dayData.data.map((entry, index) => <li key={entry.id}>
-          {entry.title && <strong dir="auto">{entry.title}</strong>}
-          {entry.format ? <FormattedEntry format={entry.format} /> : <p dir="auto">{entry.note}</p>}
+        </form>}
+        {entry && !showEditor && <div className="diary-reader">
+          <div className="diary-page-spread" role="group" aria-label="Notebook pages">
+            <button type="button" className="diary-page-edge diary-page-previous" aria-label="Previous page"
+              aria-disabled={busy || pageIndex === 0} onClick={() => turnPage(-1)}>
+              <ChevronLeft size={22} aria-hidden="true" />
+            </button>
+            <div className="diary-page-window">
+              <article className="diary-page-paper" key={entry.id} data-turn={view.turn} aria-label="Saved note" ref={notebookPaper} tabIndex={-1}>
+                {entry.title && <h4 dir="auto">{entry.title}</h4>}
+                {entry.format ? <FormattedEntry format={entry.format} /> : <p className="diary-page-text" dir="auto">{entry.note}</p>}
+              </article>
+            </div>
+            <button type="button" className="diary-page-edge diary-page-next" aria-label="Next page"
+              aria-disabled={busy || pageIndex === entries.length - 1} onClick={() => turnPage(1)}>
+              <ChevronRight size={22} aria-hidden="true" />
+            </button>
+          </div>
+          <p className="diary-page-number" role="status">Page {pageIndex + 1} of {entries.length}</p>
           <div className="diary-entry-actions">
-            <button className="text-link" type="button" onClick={() => openEntry(selectedDay, entry.id)} disabled={busy} aria-label={`Edit note ${index + 1}`}><Pencil size={14} /> Edit</button>
+            <button className="text-link" type="button" onClick={() => compose('edit')} disabled={busy}><Pencil size={14} aria-hidden="true" /> Edit note</button>
             {reminderDateAllowed && !entry.reminderSent && <button className="text-link" type="button" aria-expanded={reminderId === entry.id} disabled={busy}
               onClick={() => {
                 setReminderClock(Date.now());
@@ -266,7 +325,8 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
             </form>
             {reminderError && <p className="error" role="alert">{reminderError}</p>}
           </div>}
-        </li>)}</ul>}
+        </div>}
+        <p className="diary-message" role="status">{message}</p>
       </section>
     </div>
   </section>;

@@ -226,6 +226,12 @@ Quill supports bold, italic, and lists. The journal stores optional titles and f
 
 On top of `7d07f62`, dependency installation, type checks, the production build, 46 API tests, and nine Chromium scenarios passed. The browser scenarios checked that a formatted entry reopens after refreshing `/journal`. A production layout check covered 320–1440px and verified the desktop account position, banner artwork, and journal toolbar.
 
+## Notebook pages on December 24, 2026
+
+The user requested “show each saved notes in notebook page first saved note in first page and add right arroe in edge to slide to next page which will show next notes”. The journal shows one saved note per page in save order for the selected date. The edge arrows turn pages, and the monthly entries list opens a specific note. Editing and reminders follow the visible note.
+
+On top of `7009c4c`, dependency installation, type checks, the production build, 46 API tests, and nine Chromium scenarios passed. An additional production browser check verified formatted bullets, page order, focus, and layouts from 320 to 1440 pixels. [Journal UI](../apps/web/src/study-diary.tsx)
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.
