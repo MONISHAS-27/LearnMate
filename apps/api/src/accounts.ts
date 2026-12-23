@@ -110,7 +110,10 @@ export class Accounts {
     const [salt, expected] = account?.password_hash.split(':') ?? ['0'.repeat(32), '0'.repeat(128)];
     const key = await deriveKey(password, salt, 64) as Buffer;
     const matches = timingSafeEqual(key, Buffer.from(expected, 'hex'));
-    if (!account || !matches) throw new UnauthorizedException('The email or password is incorrect.');
+    if (!account) {
+      throw new UnauthorizedException('No account was found for this email on this LearnMate server. Check your email or select Create an account.');
+    }
+    if (!matches) throw new UnauthorizedException('The email or password is incorrect.');
     // Re-read the profile in case it changed while scrypt was running.
     const current = this.db.prepare('SELECT id, email, display_name, session_id, verified_at FROM accounts WHERE id = ?')
       .get(account.id) as AccountRow;
