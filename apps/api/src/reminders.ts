@@ -8,6 +8,13 @@ const indiaTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', h
 const claimDuration = 120_000;
 const retryDelay = 5 * 60_000;
 const maxAttempts = 3;
+const diaryReminderSubjects = [
+  'Hey, your past self has something to tell you!',
+  "You've got a little message from yourself.",
+  'Special delivery from your past self!',
+  'You wrote it. We remembered it.',
+  'Some thoughts deserve a second visit.',
+];
 
 type DueReminder = { classroom_id: string; session_id: string; email: string };
 
@@ -48,17 +55,29 @@ export class Reminders {
     const entry = this.db.prepare('SELECT id FROM diary_entries WHERE id = ? AND session_id = ? AND day = ?')
       .get(noteId, sessionId, day);
     if (!entry) throw new NotFoundException('Diary note not found.');
-    if (day <= indiaDay(this.clock())) throw new ConflictException('Diary reminders are available only for future dates.');
+    const now = this.clock();
+    const today = indiaDay(now);
+    if (day < today) throw new ConflictException('Diary reminders are available for today and future dates.');
+    const deliveryStarted = 'This reminder has already been sent or is being sent.';
 
     if (time === null) {
-      this.db.prepare('DELETE FROM diary_reminders WHERE note_id = ?').run(noteId);
+      const { changes } = this.db.prepare('DELETE FROM diary_reminders WHERE note_id = ? AND sent_at IS NULL AND lease_until <= ?')
+        .run(noteId, now.getTime());
+      if (!changes && this.db.prepare('SELECT 1 FROM diary_reminders WHERE note_id = ?').get(noteId)) {
+        throw new ConflictException(deliveryStarted);
+      }
     } else {
+      if (day === today && time <= indiaTime.format(now)) {
+        throw new ConflictException('Choose a reminder time later than the current time in India.');
+      }
       if (!this.mailer) throw new ServiceUnavailableException('Email delivery is not configured.');
       if (!emailVerified) throw new ConflictException('Verify your email before scheduling reminders.');
-      this.db.prepare(`
+      const { changes } = this.db.prepare(`
         INSERT INTO diary_reminders (note_id, reminder_time) VALUES (?, ?)
-        ON CONFLICT(note_id) DO UPDATE SET reminder_time = excluded.reminder_time
-      `).run(noteId, time);
+        ON CONFLICT(note_id) DO UPDATE SET reminder_time = excluded.reminder_time, attempts = 0, lease_until = 0, retry_at = 0
+        WHERE sent_at IS NULL AND lease_until <= ?
+      `).run(noteId, time, now.getTime());
+      if (!changes) throw new ConflictException(deliveryStarted);
     }
     return this.learning.diaryDay(sessionId, day);
   }
@@ -100,7 +119,7 @@ export class Reminders {
     `).all(day, indiaTime.format(now), maxAttempts, now.getTime(), now.getTime());
     const claim = this.db.prepare(`
       UPDATE diary_reminders SET attempts = attempts + 1, lease_until = ?
-      WHERE note_id = ? AND sent_at IS NULL AND attempts < ? AND lease_until <= ? AND retry_at <= ?
+      WHERE note_id = ? AND reminder_time <= ? AND sent_at IS NULL AND attempts < ? AND lease_until <= ? AND retry_at <= ?
       RETURNING note_id
     `);
     const entry = this.db.prepare(`
@@ -115,10 +134,11 @@ export class Reminders {
       const stamp = attemptTime.getTime();
       const lease = stamp + claimDuration;
       const saved = entry.get(id);
-      if (!saved || !claim.get(lease, id, maxAttempts, stamp, stamp)) continue;
+      if (!saved || !claim.get(lease, id, indiaTime.format(attemptTime), maxAttempts, stamp, stamp)) continue;
       try {
-        await mailer.send({ to: String(saved.email), subject: `LearnMate study diary reminder for ${day}`,
-          text: `Your study diary note for ${day}\n\n${saved.note}`,
+        const subjectIndex = Number.parseInt(String(id).slice(0, 8), 16) % diaryReminderSubjects.length;
+        await mailer.send({ to: String(saved.email), subject: diaryReminderSubjects[subjectIndex],
+          text: `Hey, future me!\n\nHere's what I wanted you to remember.\n\n${saved.note}\n\n— Your past self\n\nSent by LearnMate for your ${day} diary entry.`,
           messageId: `<learnmate-diary-${id}@${mailer.baseUrl.hostname}>`,
         });
         this.db.prepare('UPDATE diary_reminders SET sent_at = ?, lease_until = 0 WHERE note_id = ? AND lease_until = ?')

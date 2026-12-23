@@ -220,7 +220,15 @@ test('writes, reopens, and edits diary notes from the calendar heatmap', async (
   await diary.getByRole('button', { name: 'Save note' }).click();
   await expect(current).toHaveAccessibleName(/2 notes$/);
   await expect(current).toHaveAttribute('data-level', '2');
+  await expect(diary.getByRole('button', { name: 'Set reminder' })).toHaveCount(2);
+
+  await current.focus();
+  await current.press('ArrowLeft');
+  await diary.getByRole('textbox', { name: 'Add a note' }).fill('Reviewed Java yesterday.');
+  await diary.getByRole('button', { name: 'Save note' }).click();
+  await expect(diary.getByText('Reviewed Java yesterday.')).toBeVisible();
   await expect(diary.getByRole('button', { name: 'Set reminder' })).toHaveCount(0);
+  await diary.getByRole('button', { name: 'Today', exact: true }).click();
 
   await current.focus();
   await current.press('ArrowRight');
@@ -244,7 +252,6 @@ test('writes, reopens, and edits diary notes from the calendar heatmap', async (
   await expect(diary.locator('.diary-entries p')).toHaveText(['Finished the Java chapter and ran the example.', 'I also reviewed variables.']);
   await diary.getByRole('button', { name: 'Previous month' }).click();
   await expect(month).not.toHaveText(originalMonth ?? '');
-  await expect(diary.locator('.diary-entries li')).toHaveCount(0);
   await diary.getByRole('button', { name: 'Next month' }).click();
   await expect(month).toHaveText(originalMonth ?? '');
   await expect(current).toHaveAccessibleName(/2 notes$/);

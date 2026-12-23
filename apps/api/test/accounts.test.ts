@@ -214,16 +214,20 @@ it('verifies the account and delivers a scheduled current plan once, including a
   expect(messages).toHaveLength(2);
 });
 
-it('emails only the scheduled diary note on its future India date and persists delivery across restarts', async () => {
+it('emails only the scheduled diary note at a later India time and persists delivery across restarts', async () => {
   temp = mkdtempSync(join(tmpdir(), 'learnmate-diary-reminders-'));
   const databasePath = join(temp, 'learnmate.sqlite');
   let now = new Date('2026-12-08T19:00:00Z'); // December 9 in India.
   const messages: Delivery[] = [];
   let fail = false;
+  let failedSubject: string | undefined;
   const mailer: Mailer = {
     baseUrl: new URL('https://learnmate.example.test'),
     async send(message) {
-      if (fail) throw new Error('Test mail failure');
+      if (fail) {
+        failedSubject = message.subject;
+        throw new Error('Test mail failure');
+      }
       messages.push(message);
     },
   };
@@ -246,11 +250,9 @@ it('emails only the scheduled diary note on its future India date and persists d
   await owner.post('/api/auth/verify-email').send({ token }).expect(200);
   messages.length = 0;
 
-  for (const date of ['2026-12-08', '2026-12-09']) {
-    const oldPath = `/api/diary/${date}`;
-    const { id } = (await owner.post(oldPath).send({ note: 'Earlier note.' }).expect(201)).body[0];
-    await owner.put(`${oldPath}/${id}/reminder`).send(time).expect(409);
-  }
+  const oldPath = '/api/diary/2026-12-08';
+  const { id: oldId } = (await owner.post(oldPath).send({ note: 'Earlier note.' }).expect(201)).body[0];
+  await owner.put(`${oldPath}/${oldId}/reminder`).send(time).expect(409);
   const other = request.agent(server);
   await other.post('/api/auth/signup').send({ ...credentials, email: 'other@example.test' }).expect(201);
   await other.put(reminder).send(time).expect(404);
@@ -261,7 +263,7 @@ it('emails only the scheduled diary note on its future India date and persists d
   await owner.put(secondReminder).send({ time: null }).expect(200);
   const note = 'Review Java loops.\nTry a nested loop.';
   const edited = await owner.put(`${path}/${first.id}`).send({ note }).expect(200);
-  expect(edited.body).toEqual([{ id: first.id, note, reminderTime: '09:00' }, second]);
+  expect(edited.body).toEqual([{ id: first.id, note, reminderTime: '09:00', reminderSent: false }, second]);
   await app.get(Reminders).sendDue();
   expect(messages).toHaveLength(0);
 
@@ -270,7 +272,14 @@ it('emails only the scheduled diary note on its future India date and persists d
   const restarted = request(app.getHttpServer());
   expect((await restarted.get(path).set('Cookie', cookie).expect(200)).body).toEqual(edited.body);
   const scheduler = app.get(Reminders);
-  now = new Date('2026-12-10T03:29:00Z');
+  now = new Date('2026-12-10T03:29:30Z'); // 08:59:30 in India.
+  const updateReminder = (next: string | null) => restarted.put(reminder).set('Cookie', cookie).send({ time: next });
+  await updateReminder('08:58').expect(409);
+  await updateReminder('08:59').expect(409);
+  await updateReminder('09:05').expect(200);
+  expect((await updateReminder('09:00').expect(200)).body[0].reminderTime).toBe('09:00');
+  await restarted.put(secondReminder).set('Cookie', cookie).send(time).expect(200);
+  await restarted.put(secondReminder).set('Cookie', cookie).send({ time: null }).expect(200);
   await scheduler.sendDue();
   expect(messages).toHaveLength(0);
   now = new Date('2026-12-10T03:30:00Z');
@@ -286,9 +295,19 @@ it('emails only the scheduled diary note on its future India date and persists d
   expect(messages).toHaveLength(1);
   expect(messages[0]).toMatchObject({
     to: 'student@example.test',
-    subject: 'LearnMate study diary reminder for 2026-12-10',
-    text: `Your study diary note for 2026-12-10\n\n${note}`,
+    text: `Hey, future me!\n\nHere's what I wanted you to remember.\n\n${note}\n\n— Your past self\n\nSent by LearnMate for your 2026-12-10 diary entry.`,
   });
+  expect([
+    'Hey, your past self has something to tell you!',
+    "You've got a little message from yourself.",
+    'Special delivery from your past self!',
+    'You wrote it. We remembered it.',
+    'Some thoughts deserve a second visit.',
+  ]).toContain(messages[0].subject);
+  expect(messages[0].subject).toBe(failedSubject);
+  expect((await restarted.get(path).set('Cookie', cookie).expect(200)).body[0].reminderSent).toBe(true);
+  await updateReminder('09:06').expect(409);
+  await updateReminder(null).expect(409);
   await app.close();
   app = await createApp(options);
   await app.get(Reminders).sendDue();

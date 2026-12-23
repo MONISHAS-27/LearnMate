@@ -622,11 +622,12 @@ export class Learning {
 
   diaryDay(sessionId: string, day: string) {
     return this.db.prepare(`
-      SELECT entry.id, entry.note, reminder.reminder_time FROM diary_entries AS entry
+      SELECT entry.id, entry.note, reminder.reminder_time, reminder.sent_at FROM diary_entries AS entry
       LEFT JOIN diary_reminders AS reminder ON reminder.note_id = entry.id
       WHERE entry.session_id = ? AND entry.day = ? ORDER BY entry.created_at, entry.rowid
-    `).all(sessionId, day).map(({ id, note, reminder_time }) => ({
+    `).all(sessionId, day).map(({ id, note, reminder_time, sent_at }) => ({
       id: String(id), note: String(note), reminderTime: typeof reminder_time === 'string' ? reminder_time : null,
+      reminderSent: sent_at !== null,
     }));
   }
 
