@@ -180,7 +180,7 @@ export class Learning {
   }
 
   private async courseGeneration<T>(generate: (ai: StudyAI) => Promise<T>) {
-    if (!this.ai) throw new ServiceUnavailableException('An AI provider must be configured on the LearnMate server to create a custom subject.');
+    if (!this.ai) throw new ServiceUnavailableException('An AI provider must be configured on the StudieBerry server to create a custom subject.');
     try {
       return await generate(this.ai);
     } catch (error) {

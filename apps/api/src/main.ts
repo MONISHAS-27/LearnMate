@@ -10,6 +10,6 @@ async function main() {
 }
 
 main().catch((error: unknown) => {
-  console.error('Failed to start LearnMate:', error);
+  console.error('Failed to start StudieBerry:', error);
   process.exitCode = 1;
 });

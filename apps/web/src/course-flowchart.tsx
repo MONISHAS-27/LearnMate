@@ -12,9 +12,9 @@ const nodeHeight = 56;
 const chartPadding = 47;
 const nodeShape = 'path://M10 0H370Q380 0 380 10V46Q380 56 370 56H10Q0 56 0 46V10Q0 0 10 0Z';
 const colors = {
-  Completed: { color: '#e2f2e7', borderColor: '#5a9377' },
-  'Up next': { color: '#fff2d7', borderColor: '#bd842e' },
-  Locked: { color: '#f0f3f1', borderColor: '#c9d7ce' },
+  Completed: { color: '#efe9fb', borderColor: '#9782bb' },
+  'Up next': { color: '#f3e7f0', borderColor: '#a85b8d' },
+  Locked: { color: '#f9f6fa', borderColor: '#cdbacd' },
 };
 
 export default function CourseFlowchart({ classroom, openLesson }: {
@@ -50,7 +50,7 @@ export default function CourseFlowchart({ classroom, openLesson }: {
         type: 'graph', layout: 'none', coordinateSystem: 'cartesian2d', animation: false,
         symbol: nodeShape, symbolSize: [nodeWidth, nodeHeight], data: nodes,
         itemStyle: { borderWidth: 1 },
-        label: { show: true, position: 'inside', color: '#243a31', fontSize: 13, lineHeight: 18, width: nodeWidth - 14, overflow: 'truncate' },
+        label: { show: true, position: 'inside', color: '#2b1930', fontSize: 13, lineHeight: 18, width: nodeWidth - 14, overflow: 'truncate' },
       };
       const arrowLength = rowHeight - nodeHeight - 6;
       chart.resize({ width, height });
@@ -61,9 +61,9 @@ export default function CourseFlowchart({ classroom, openLesson }: {
         graphic: lessons.map((_, index) => ({
           type: 'group', x: width / 2, y: chartPadding + index * rowHeight + nodeHeight / 2 + 3, silent: true,
           children: [
-            { type: 'line', shape: { x1: 0, y1: 0, x2: 0, y2: arrowLength - 4 }, style: { stroke: '#50816c', lineWidth: 1.5 } },
+            { type: 'line', shape: { x1: 0, y1: 0, x2: 0, y2: arrowLength - 4 }, style: { stroke: '#886080', lineWidth: 1.5 } },
             { type: 'polygon', shape: { points: [[-4, arrowLength - 5], [4, arrowLength - 5], [0, arrowLength]] },
-              style: { fill: '#50816c' } },
+              style: { fill: '#886080' } },
           ],
         })),
         series,

@@ -1,4 +1,4 @@
-# LearnMate AI development guide
+# StudieBerry development guide
 
 Use the existing checkout. Run commands from the repository root with Node.js 24 and the checked-in npm lockfile.
 

@@ -289,7 +289,7 @@ test('requires sign-in for the dashboard and preserves guest notes on sign-up', 
   await expect(navigation.getByRole('link', { name: 'தமிழ் Learner', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();
 
-  const signin = page.getByRole('region', { name: 'Sign in to LearnMate' });
+  const signin = page.getByRole('region', { name: 'Sign in to StudieBerry' });
   await expect(signin).toBeVisible();
   await expect(navigation.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
   await page.goto('/');
@@ -298,7 +298,7 @@ test('requires sign-in for the dashboard and preserves guest notes on sign-up', 
   await signin.getByLabel('Email address').fill('unregistered@example.test');
   await signin.getByLabel('Password', { exact: true }).fill('wrong-password');
   await signin.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(signin.getByRole('alert')).toHaveText('No account was found for this email on this LearnMate server. Check your email or select Create an account.');
+  await expect(signin.getByRole('alert')).toHaveText('No account was found for this email on this StudieBerry server. Check your email or select Create an account.');
   await signin.getByLabel('Email address').fill('learner@example.com');
   await signin.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(signin.getByRole('alert')).toHaveText('The email or password is incorrect.');
@@ -322,7 +322,7 @@ test('requires sign-in for the dashboard and preserves guest notes on sign-up', 
 test('toggles password visibility and opens password recovery on a narrow screen', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 812 });
   await page.goto('/signin');
-  const signin = page.getByRole('region', { name: 'Sign in to LearnMate' });
+  const signin = page.getByRole('region', { name: 'Sign in to StudieBerry' });
   const password = signin.getByLabel('Password', { exact: true });
   await password.fill('example-password');
   await expect(password).toHaveAttribute('type', 'password');
@@ -358,7 +358,7 @@ test('toggles password visibility and opens password recovery on a narrow screen
 test('disables password recovery for an unknown email until it is edited', async ({ page }) => {
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { account: null, mailConfigured: true } }));
   const requests: string[] = [];
-  const missingAccountMessage = 'No account was found for this email on this LearnMate server. Check your email address and try again.';
+  const missingAccountMessage = 'No account was found for this email on this StudieBerry server. Check your email address and try again.';
   await page.route('**/api/auth/forgot-password', async (route) => {
     const { email } = route.request().postDataJSON();
     requests.push(email);

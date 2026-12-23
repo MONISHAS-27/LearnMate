@@ -1,4 +1,4 @@
-# LearnMate AI Codex Evidence Pack
+# StudieBerry Codex Evidence Pack
 
 ## Scope and decisions
 
@@ -209,6 +209,14 @@ The user asked Forgot Password to check “if that emil is present or not” bef
 Type checks, the production build, 45 API tests, and seven Chromium scenarios passed on top of `d2e5fdc`. A separate Chromium check used an in-memory mailer to verify that an unknown address triggered no email, then corrected the address in the same form and captured one reset link.
 
 The user followed up with “Disable the send link button once no match is found”. The form disables **Send reset link** after the API returns HTTP 404, including keyboard submission attempts. Editing the email clears the error and enables another attempt. Temporary server failures still allow retries. A Chromium regression test simulates these responses and verifies the corrected email reaches the success state. On Node.js 24.22.3, npm installation, type checks, all 45 API tests, the production build, and all eight Chromium scenarios passed. This change builds on `f9ccc55`.
+
+## StudieBerry rebrand on December 24, 2026
+
+The user requested: “improve the ui with berrie based colors and style dont use fruits and only change the name to StudieBerry dont add themes now suggest image after confirming i will tell later”. The dashboard and shared UI use a single plum, raspberry, and lilac palette. The dashboard uses its existing book illustration. The rebrand covers the app, account screens, and notification emails. Existing cookie names and the default database path continue to support prior sessions and study data.
+
+On top of commit `8da62b4`, the production build, type checks, 35 API tests, and seven Chromium scenarios passed. An additional Chromium check verified the brand, weekly activity chart, and calendar controls, and checked for horizontal overflow at 320, 390, 600, 768, and 1440 pixels. [Web styles](../apps/web/src/style.css)
+
+After rebasing onto `ab4f31a`, the production build, type checks, 45 API tests, and eight Chromium scenarios passed. The browser check also confirmed that a long account display name fit in the header at the same viewport widths.
 
 ## Pending checks
 

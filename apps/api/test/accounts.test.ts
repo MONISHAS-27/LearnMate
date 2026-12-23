@@ -33,7 +33,7 @@ it('creates a persistent account, claims existing guest data, and revokes the co
   await guest.get('/api/dashboard').expect(401);
 
   const emptyServer = await guest.post('/api/auth/signin').send(credentials).expect(401);
-  expect(emptyServer.body.message).toBe('No account was found for this email on this LearnMate server. Check your email or select Create an account.');
+  expect(emptyServer.body.message).toBe('No account was found for this email on this StudieBerry server. Check your email or select Create an account.');
   await guest.post('/api/auth/signup').send({ ...credentials, password: 'short' }).expect(400);
   const signedUp = await guest.post('/api/auth/signup').send(credentials).expect(201);
   expect(signedUp.body).toMatchObject({ account: { email: 'student@example.test', emailVerified: false }, mailConfigured: false });
@@ -94,7 +94,7 @@ it('resets a password with a single-use emailed link and signs out every existin
   const room = await firstBrowser.post('/api/classrooms').send(classroom).expect(201);
 
   const unknown = await request(server).post('/api/auth/forgot-password').send({ email: 'unknown@example.test' }).expect(404);
-  expect(unknown.body.message).toBe('No account was found for this email on this LearnMate server. Check your email address and try again.');
+  expect(unknown.body.message).toBe('No account was found for this email on this StudieBerry server. Check your email address and try again.');
   expect(messages).toHaveLength(0);
   const known = await request(server).post('/api/auth/forgot-password').send({ email: credentials.email }).expect(202);
   const repeated = await request(server).post('/api/auth/forgot-password').send({ email: credentials.email }).expect(202);
@@ -201,7 +201,7 @@ it('verifies the account and delivers a scheduled current plan once, including a
   now = new Date('2026-12-08T12:35:00Z');
   await Promise.all([reminders.sendDue(), reminders.sendDue()]);
   expect(messages).toHaveLength(2);
-  expect(messages[1]).toMatchObject({ to: 'student@example.test', subject: 'LearnMate reminder for Java' });
+  expect(messages[1]).toMatchObject({ to: 'student@example.test', subject: 'StudieBerry reminder for Java' });
   expect(messages[1].text).toContain('Control flow and methods');
   expect(messages[1].text).toContain('https://learnmate.example.test' + path.replace('/api', ''));
   await reminders.sendDue();
@@ -301,7 +301,7 @@ it('emails only the scheduled diary note at a later India time and persists deli
   expect(messages).toHaveLength(1);
   expect(messages[0]).toMatchObject({
     to: 'student@example.test',
-    text: `Hey, future me!\n\nHere's what I wanted you to remember.\n\n${note}\n\n— Your past self\n\nSent by LearnMate for your 2026-12-10 diary entry.`,
+    text: `Hey, future me!\n\nHere's what I wanted you to remember.\n\n${note}\n\n— Your past self\n\nSent by StudieBerry for your 2026-12-10 diary entry.`,
   });
   expect([
     'Hey, your past self has something to tell you!',

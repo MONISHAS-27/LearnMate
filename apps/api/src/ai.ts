@@ -52,7 +52,7 @@ export function aiFailureMessage(provider: StudyAI['provider'], error: unknown) 
   if (status === 401 || status === 403) return `${name} declined access. Check your API key, expiration, and permissions.`;
   if (status === 402 || status === 429) return `${name} returned a credit or rate limit. Check the account and key limits before retrying.`;
   if (status === 410 && provider === 'nvidia') {
-    return 'NVIDIA retired this model endpoint. Set NVIDIA_MODEL to an active model ID from NVIDIA Build and restart LearnMate.';
+    return 'NVIDIA retired this model endpoint. Set NVIDIA_MODEL to an active model ID from NVIDIA Build and restart StudieBerry.';
   }
   if (status === 404) return `The selected model is unavailable on ${name}. Check that the configured model is active.`;
   if (aiTimedOut(error)) {
@@ -60,7 +60,7 @@ export function aiFailureMessage(provider: StudyAI['provider'], error: unknown) 
   }
   if (invalidAIOutput(error)) return `${name} returned incomplete or invalid lesson data. Try again shortly.`;
   if (status) return `${name} returned HTTP ${status}. Check the model or provider status before retrying.`;
-  return `LearnMate could not reach ${name}. Check the connection to the AI service and try again.`;
+  return `StudieBerry could not reach ${name}. Check the connection to the AI service and try again.`;
 }
 
 async function readHostedChat(response: Response) {

@@ -138,7 +138,7 @@ export class Reminders {
       try {
         const subjectIndex = Number.parseInt(String(id).slice(0, 8), 16) % diaryReminderSubjects.length;
         await mailer.send({ to: String(saved.email), subject: diaryReminderSubjects[subjectIndex],
-          text: `Hey, future me!\n\nHere's what I wanted you to remember.\n\n${saved.note}\n\n— Your past self\n\nSent by LearnMate for your ${day} diary entry.`,
+          text: `Hey, future me!\n\nHere's what I wanted you to remember.\n\n${saved.note}\n\n— Your past self\n\nSent by StudieBerry for your ${day} diary entry.`,
           messageId: `<learnmate-diary-${id}@${mailer.baseUrl.hostname}>`,
         });
         this.db.prepare('UPDATE diary_reminders SET sent_at = ?, lease_until = 0 WHERE note_id = ? AND lease_until = ?')
@@ -188,7 +188,7 @@ export class Reminders {
       try {
         const url = new URL(`/classrooms/${id}`, mailer.baseUrl);
         const steps = plan.steps.map(({ minutes, task }, index) => `${index + 1}. ${minutes} min — ${task}`).join('\n');
-        await mailer.send({ to: email, subject: `LearnMate reminder for ${plan.subject}`,
+        await mailer.send({ to: email, subject: `StudieBerry reminder for ${plan.subject}`,
           text: `Your ${plan.subject} study plan for ${day}\n\nGoal: ${plan.goal}\n\n${steps}\n\nOpen your classroom to study or turn off reminders.\n${url.href}`,
           messageId: `<learnmate-${id}-${day}@${mailer.baseUrl.hostname}>`,
         });

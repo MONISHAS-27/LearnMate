@@ -1,5 +1,5 @@
 {
-  "name": "learnmate-ai",
+  "name": "studieberry",
   "version": "1.0.0",
   "private": true,
   "workspaces": [
@@ -9,11 +9,11 @@
     "node": "^22.12.0 || ^24.0.0"
   },
   "scripts": {
-    "dev": "concurrently -k -n api,web \"npm run dev -w @learnmate/api\" \"npm run dev -w @learnmate/web\"",
+    "dev": "concurrently -k -n api,web \"npm run dev -w @studieberry/api\" \"npm run dev -w @studieberry/web\"",
     "lint": "tsc --noEmit -p apps/api/tsconfig.json && tsc --noEmit -p apps/web/tsconfig.json",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "build": "npm run build -w @learnmate/api && npm run build -w @learnmate/web",
+    "build": "npm run build -w @studieberry/api && npm run build -w @studieberry/web",
     "start": "node scripts/run-api.cjs"
   },
   "devDependencies": {
