@@ -202,11 +202,14 @@ test('opens an exam lesson on a narrow screen', async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
-test('writes, reopens, and edits diary notes from the calendar heatmap', async ({ page }) => {
+test('pages through saved notebook notes and keeps editing and reminders available', async ({ page }) => {
   await createLearner(page, 'diary@example.com');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   const diary = page.getByRole('region', { name: 'Study journal' });
+  const savedNote = diary.getByRole('article', { name: 'Saved note' });
+  const previousPage = diary.getByRole('button', { name: 'Previous page' });
+  const nextPage = diary.getByRole('button', { name: 'Next page' });
   const current = diary.locator('button[aria-current="date"]');
   const selected = diary.locator('.diary-day[aria-pressed="true"]');
   const month = diary.locator('#diary-month-heading');
@@ -215,12 +218,22 @@ test('writes, reopens, and edits diary notes from the calendar heatmap', async (
   await diary.getByRole('textbox', { name: 'Add a note' }).fill(first);
   await diary.getByRole('button', { name: 'Save entry' }).click();
   await expect(current).toHaveAttribute('data-level', '1');
-  await expect(diary.locator('.diary-entries p')).toHaveText(first);
+  await expect(savedNote).toHaveText(first);
+  await diary.getByRole('button', { name: 'New entry' }).click();
   await diary.getByRole('textbox', { name: 'Add a note' }).fill('I also reviewed variables.');
   await diary.getByRole('button', { name: 'Save entry' }).click();
   await expect(current).toHaveAccessibleName(/2 notes$/);
   await expect(current).toHaveAttribute('data-level', '2');
-  await expect(diary.getByRole('button', { name: 'Set reminder' })).toHaveCount(2);
+  await expect(diary.getByText('Page 2 of 2', { exact: true })).toBeVisible();
+  await expect(savedNote).toHaveText('I also reviewed variables.');
+  await expect(nextPage).toBeDisabled();
+  await expect(diary.getByRole('button', { name: 'Set reminder' })).toBeVisible();
+  await previousPage.click();
+  await expect(diary.getByText('Page 1 of 2', { exact: true })).toBeVisible();
+  await expect(savedNote).toHaveText(first);
+  await expect(previousPage).toBeDisabled();
+  await nextPage.click();
+  await expect(savedNote).toHaveText('I also reviewed variables.');
 
   await current.focus();
   await current.press('ArrowLeft');
@@ -233,15 +246,15 @@ test('writes, reopens, and edits diary notes from the calendar heatmap', async (
   await current.focus();
   await current.press('ArrowRight');
   await expect(selected).toBeFocused();
-  await expect(diary.locator('.diary-entries li')).toHaveCount(0);
+  await expect(savedNote).toHaveCount(0);
   await diary.getByRole('textbox', { name: 'Add a note' }).fill('Review the Java chapter tomorrow.');
   await diary.getByRole('button', { name: 'Save entry' }).click();
   await diary.getByRole('button', { name: 'Set reminder' }).click();
   await expect(diary.getByText('Email delivery is unavailable until SMTP is configured.')).toBeVisible();
   await diary.getByRole('button', { name: 'Cancel', exact: true }).click();
   await diary.getByRole('button', { name: 'Today', exact: true }).click();
-  await expect(diary.locator('.diary-entries p')).toHaveText([first, 'I also reviewed variables.']);
-  await diary.getByRole('button', { name: 'Edit note 1' }).click();
+  await expect(savedNote).toHaveText(first);
+  await diary.getByRole('button', { name: 'Edit note' }).click();
   await expect(diary.getByRole('textbox', { name: 'Edit note' })).toHaveText(first.replace('\n', ''));
   await diary.getByRole('textbox', { name: 'Edit note' }).fill('Finished the Java chapter and ran the example.');
   await diary.getByRole('button', { name: 'Save entry' }).click();
@@ -249,7 +262,9 @@ test('writes, reopens, and edits diary notes from the calendar heatmap', async (
 
   await page.reload();
   await expect(current).toHaveAttribute('data-level', '2');
-  await expect(diary.locator('.diary-entries p')).toHaveText(['Finished the Java chapter and ran the example.', 'I also reviewed variables.']);
+  await expect(savedNote).toHaveText('Finished the Java chapter and ran the example.');
+  await nextPage.click();
+  await expect(savedNote).toHaveText('I also reviewed variables.');
   await diary.getByRole('button', { name: 'Previous month' }).click();
   await expect(month).not.toHaveText(originalMonth ?? '');
   await diary.getByRole('button', { name: 'Next month' }).click();
@@ -290,8 +305,19 @@ test('opens the journal from the sidebar and saves formatted entries', async ({ 
   await expect(editor.locator('[data-list="bullet"]')).toContainText('Try an example');
   await page.getByRole('button', { name: 'Save entry' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Note saved.' })).toBeVisible();
+  await page.getByRole('button', { name: 'New entry' }).click();
+  await page.getByRole('textbox', { name: 'Add a note' }).fill('Second note for the same day');
+  await page.getByRole('button', { name: 'Save entry' }).click();
+  await expect(page.getByText('Page 2 of 2', { exact: true })).toBeVisible();
   await page.reload();
-  await page.getByRole('region', { name: 'Entries' }).getByRole('button', { name: /Revision notes/ }).click();
+  const index = page.getByRole('region', { name: 'Entries' });
+  await index.getByRole('button', { name: /Second note/ }).click();
+  await expect(page.getByText('Page 2 of 2', { exact: true })).toBeVisible();
+  await index.getByRole('button', { name: /Revision notes/ }).click();
+  const savedNote = page.getByRole('article', { name: 'Saved note' });
+  await expect(savedNote.locator('strong')).toHaveText('Key idea');
+  await expect(savedNote.locator('[data-list="bullet"]')).toContainText('Try an example');
+  await page.getByRole('button', { name: 'Edit note' }).click();
   const reopened = page.getByRole('textbox', { name: 'Edit note' });
   await expect(page.getByLabel('Entry title')).toHaveValue('Revision notes');
   await expect(reopened.locator('strong')).toHaveText('Key idea');

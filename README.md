@@ -51,7 +51,7 @@ The overview counts your enrolled subjects, compares how many lessons you have c
 
 ## Keep a study journal
 
-Open **Study journal** from the sidebar or write a quick entry on the dashboard. Choose a date, add an optional title, and write your entry. The editor supports bold, italic, and bullet lists. Select **Save entry** to add it to the date. You can keep multiple entries per day and reopen them from the calendar or the monthly **Entries** list. Use the month arrows to find earlier dates and **Today** to return to the current date in India time. The journal uses the same account and SQLite database as classroom progress.
+Open **Study journal** from the sidebar or write a quick entry on the dashboard. Choose a date to open its notebook at the earliest saved entry. Use the arrows at the edges of the notebook to turn pages or select an entry directly from the monthly **Entries** list. Select **New entry** to add another page to a date that already has notes. The editor supports an optional title, bold, italic, and bullet lists. Use the month arrows to find earlier dates and **Today** to return to the current date in India time. The journal uses the same account and SQLite database as classroom progress.
 
 For a saved note dated today or later, choose **Set reminder** next to **Edit**, select an India time, and save. For today, pick a time later than the current time in India. StudieBerry emails the latest saved text of that note once on its diary date. Verify your email in **Account** and keep the backend running with email delivery configured. Use **Edit reminder** to change the time or remove a pending reminder.
 
