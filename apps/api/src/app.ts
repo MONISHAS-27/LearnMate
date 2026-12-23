@@ -328,6 +328,13 @@ class AccountController {
     const account = this.accounts.require(requestCookie(req, AUTH_COOKIE));
     return this.reminders.set(account.session_id, id, validate(reminderInput, body).time, account.verified_at !== null);
   }
+
+  @Put('diary/:day/:id/reminder')
+  setDiaryReminder(@Req() req: Request, @Param('day') day: string, @Param('id') id: string, @Body() body: unknown) {
+    const account = this.accounts.require(requestCookie(req, AUTH_COOKIE));
+    return this.reminders.setDiary(account.session_id, validate(diaryDayInput, day), validate(diaryIdInput, id),
+      validate(reminderInput, body).time, account.verified_at !== null);
+  }
 }
 
 export async function createApp(options: {

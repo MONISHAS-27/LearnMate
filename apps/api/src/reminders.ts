@@ -44,6 +44,25 @@ export class Reminders {
     return { time };
   }
 
+  setDiary(sessionId: string, day: string, noteId: string, time: string | null, emailVerified: boolean) {
+    const entry = this.db.prepare('SELECT id FROM diary_entries WHERE id = ? AND session_id = ? AND day = ?')
+      .get(noteId, sessionId, day);
+    if (!entry) throw new NotFoundException('Diary note not found.');
+    if (day <= indiaDay(this.clock())) throw new ConflictException('Diary reminders are available only for future dates.');
+
+    if (time === null) {
+      this.db.prepare('DELETE FROM diary_reminders WHERE note_id = ?').run(noteId);
+    } else {
+      if (!this.mailer) throw new ServiceUnavailableException('Email delivery is not configured.');
+      if (!emailVerified) throw new ConflictException('Verify your email before scheduling reminders.');
+      this.db.prepare(`
+        INSERT INTO diary_reminders (note_id, reminder_time) VALUES (?, ?)
+        ON CONFLICT(note_id) DO UPDATE SET reminder_time = excluded.reminder_time
+      `).run(noteId, time);
+    }
+    return this.learning.diaryDay(sessionId, day);
+  }
+
   start() {
     if (!this.mailer || this.timer) return;
     const check = () => { void this.sendDue().catch(() => this.logger.error('The study reminder check failed.')); };
@@ -60,7 +79,56 @@ export class Reminders {
 
   sendDue() {
     if (!this.mailer || this.closed) return Promise.resolve();
-    return this.sending ??= this.deliver(this.mailer).finally(() => { this.sending = undefined; });
+    return this.sending ??= Promise.allSettled([this.deliver(this.mailer), this.deliverDiary(this.mailer)])
+      .then((results) => {
+        for (const result of results) {
+          if (result.status === 'rejected') throw result.reason;
+        }
+      }).finally(() => { this.sending = undefined; });
+  }
+
+  private async deliverDiary(mailer: Mailer) {
+    const now = this.clock();
+    const day = indiaDay(now);
+    const due = this.db.prepare(`
+      SELECT reminder.note_id FROM diary_reminders AS reminder
+      JOIN diary_entries AS entry ON entry.id = reminder.note_id
+      JOIN accounts ON accounts.session_id = entry.session_id
+      WHERE entry.day = ? AND reminder.reminder_time <= ? AND accounts.verified_at IS NOT NULL
+        AND reminder.sent_at IS NULL AND reminder.attempts < ? AND reminder.lease_until <= ? AND reminder.retry_at <= ?
+      ORDER BY reminder.reminder_time
+    `).all(day, indiaTime.format(now), maxAttempts, now.getTime(), now.getTime());
+    const claim = this.db.prepare(`
+      UPDATE diary_reminders SET attempts = attempts + 1, lease_until = ?
+      WHERE note_id = ? AND sent_at IS NULL AND attempts < ? AND lease_until <= ? AND retry_at <= ?
+      RETURNING note_id
+    `);
+    const entry = this.db.prepare(`
+      SELECT diary_entries.note, accounts.email FROM diary_entries
+      JOIN accounts ON accounts.session_id = diary_entries.session_id
+      WHERE diary_entries.id = ? AND accounts.verified_at IS NOT NULL
+    `);
+
+    for (const { note_id: id } of due) {
+      const attemptTime = this.clock();
+      if (this.closed || indiaDay(attemptTime) !== day) break;
+      const stamp = attemptTime.getTime();
+      const lease = stamp + claimDuration;
+      const saved = entry.get(id);
+      if (!saved || !claim.get(lease, id, maxAttempts, stamp, stamp)) continue;
+      try {
+        await mailer.send({ to: String(saved.email), subject: `LearnMate study diary reminder for ${day}`,
+          text: `Your study diary note for ${day}\n\n${saved.note}`,
+          messageId: `<learnmate-diary-${id}@${mailer.baseUrl.hostname}>`,
+        });
+        this.db.prepare('UPDATE diary_reminders SET sent_at = ?, lease_until = 0 WHERE note_id = ? AND lease_until = ?')
+          .run(this.clock().getTime(), id, lease);
+      } catch {
+        this.db.prepare('UPDATE diary_reminders SET retry_at = ?, lease_until = 0 WHERE note_id = ? AND lease_until = ?')
+          .run(this.clock().getTime() + retryDelay, id, lease);
+        this.logger.warn('The SMTP server could not deliver a study diary reminder.');
+      }
+    }
   }
 
   private async deliver(mailer: Mailer) {

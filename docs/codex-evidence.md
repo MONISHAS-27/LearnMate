@@ -186,6 +186,12 @@ The user asked for newly added subjects at the top of Explore courses. Added cla
 
 The API test publishes drafts in the opposite order from generation and checks that adding one twice keeps its original position. Chromium checks the card order after adding Java and Python. This work builds on `4b76f38`.
 
+## Study diary note reminders
+
+The user asked for a reminder beside **Edit** on a saved diary note. The note's calendar date is the delivery date. Learners can choose or change the time in India time before that date. The scheduler sends the latest saved text to the verified email address and records delivery in SQLite.
+
+API tests cover future dates around midnight in India, note ownership, cancellation, the latest saved text, SMTP retry, and duplicate prevention across restarts. A Chromium smoke test used a capture mailer to verify scheduling, reopening, changing and removing the time, and delivery of the selected note. This work builds on `abd1837`.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

@@ -47,6 +47,14 @@ export function openDatabase(path: string) {
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS diary_by_session_and_day ON diary_entries(session_id, day);
+    CREATE TABLE IF NOT EXISTS diary_reminders (
+      note_id TEXT PRIMARY KEY REFERENCES diary_entries(id) ON DELETE CASCADE,
+      reminder_time TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      lease_until INTEGER NOT NULL DEFAULT 0,
+      retry_at INTEGER NOT NULL DEFAULT 0,
+      sent_at INTEGER
+    );
     CREATE TABLE IF NOT EXISTS classrooms (
       id TEXT PRIMARY KEY,
       session_id TEXT NOT NULL REFERENCES sessions(id),

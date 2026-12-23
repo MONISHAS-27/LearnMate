@@ -152,6 +152,7 @@ describe('curriculum and learning API', () => {
       DROP TRIGGER clear_plan_on_settings_change;
       DROP TRIGGER clear_plan_on_completion;
       DROP TABLE archived_classrooms;
+      DROP TABLE diary_reminders;
       DROP TABLE diary_entries;
     `);
     previousSchema.close();
@@ -210,7 +211,7 @@ describe('study diary', () => {
     await server.put(`${day}/${id}`).send({ note: 'Another browser cannot change this.' }).expect(404);
     await server.put(`/api/diary/2026-12-09/${id}`).set('Cookie', cookie).send({ note: 'Wrong date.' }).expect(404);
     const edit = await server.put(`${day}/${id}`).set('Cookie', cookie).send({ note: 'Finished chapter one in Java.' }).expect(200);
-    expect(edit.body[0]).toEqual({ id, note: 'Finished chapter one in Java.' });
+    expect(edit.body[0]).toEqual({ id, note: 'Finished chapter one in Java.', reminderTime: null });
     await app!.close();
     app = undefined;
 

@@ -66,7 +66,7 @@ export interface DashboardClassroom extends Classroom {
 }
 export interface Dashboard { classrooms: DashboardClassroom[]; days: ActivityDay[]; quizPassMark: number }
 export interface DiaryDayCount { day: string; count: number }
-export interface DiaryEntry { id: string; note: string }
+export interface DiaryEntry { id: string; note: string; reminderTime: string | null }
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) {

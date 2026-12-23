@@ -176,7 +176,10 @@ th, td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
 .diary-date-heading h3 { font-size: 18px; }
 .diary-entries { display: grid; gap: 8px; margin-bottom: 13px; }
 .diary-entries li { min-width: 0; display: grid; justify-items: start; gap: 7px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
-.diary-entries p { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+.diary-entries > li > p { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+.diary-entry-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.diary-reminder-time { color: var(--muted); }
+.diary-entries .error { margin-top: 7px; }
 .diary-form { display: grid; gap: 7px; }
 .diary-form label { font-size: 14px; font-weight: 700; }
 .diary-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 7px; }
