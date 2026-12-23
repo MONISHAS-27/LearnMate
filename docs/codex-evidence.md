@@ -192,6 +192,10 @@ The user asked for a reminder beside **Edit** on a saved diary note. The note's 
 
 API tests cover future dates around midnight in India, note ownership, cancellation, the latest saved text, SMTP retry, and duplicate prevention across restarts. A Chromium smoke test used a capture mailer to verify scheduling, reopening, changing and removing the time, and delivery of the selected note. This work builds on `abd1837`.
 
+The follow-up allows reminders later on the current India date. The server rejects the current minute and earlier times, and the browser uses the next India minute as the earliest choice. The API test verifies same-day scheduling, rescheduling, cancellation, and protection of sent reminders. A Chromium smoke test used a browser in a different time zone and a capture mailer to verify the picker, same-day delivery, and the cutoff at 23:59 India time. The follow-up builds on `e170bac`.
+
+A later follow-up gives diary reminders five subject lines suggested by the user. Each note keeps the same subject when delivery retries. The email opens with a message from the learner's past self, includes the full saved note, and identifies LearnMate in the footer. The capture-mail test checks the subject and complete email text.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

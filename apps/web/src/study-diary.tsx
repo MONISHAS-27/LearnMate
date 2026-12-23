@@ -7,6 +7,8 @@ import { useData } from './use-data';
 
 const monthLabel = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const dayLabel = new Intl.DateTimeFormat('en-IN', { dateStyle: 'full', timeZone: 'UTC' });
+const indiaDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', dateStyle: 'short' });
+const indiaTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const arrowDays: Record<string, number | undefined> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
 
@@ -24,6 +26,7 @@ export default function StudyDiary({ today }: { today: string }) {
   const [drafts, setDrafts] = useState<Record<string, string | undefined>>({});
   const [editingByDay, setEditingByDay] = useState<Record<string, string | undefined>>({});
   const [reminder, setReminder] = useState<{ id: string; time: string }>();
+  const [reminderClock, setReminderClock] = useState(Date.now);
   const [reminderError, setReminderError] = useState('');
   const [pending, setPending] = useState<'note' | 'reminder'>();
   const [message, setMessage] = useState('');
@@ -46,8 +49,12 @@ export default function StudyDiary({ today }: { today: string }) {
   const draftKey = editingId ?? selectedDay;
   const draft = drafts[draftKey] ?? '';
   const busy = pending !== undefined;
-  const futureDay = selectedDay > today;
+  const currentIndiaDate = indiaDate.format(reminderClock);
+  const reminderDateAllowed = selectedDay >= today && selectedDay >= currentIndiaDate;
+  const earliestTime = selectedDay === currentIndiaDate ? indiaTime.format(reminderClock + 60_000) : undefined;
+  const noTimesToday = earliestTime === '00:00';
   const canSchedule = auth?.mailConfigured && auth.account?.emailVerified;
+  const reminderId = reminder?.id;
 
   useEffect(() => {
     if (focusSelected.current) {
@@ -56,8 +63,15 @@ export default function StudyDiary({ today }: { today: string }) {
     }
   }, [selectedDay]);
 
+  useEffect(() => {
+    if (!reminderId || !reminderDateAllowed) return;
+    const timer = setInterval(() => setReminderClock(Date.now()), 10_000);
+    return () => clearInterval(timer);
+  }, [reminderId, reminderDateAllowed]);
+
   function select(day: string) {
     setSelectedDay(day);
+    setReminderClock(Date.now());
     setReminder(undefined);
     setReminderError('');
     setError('');
@@ -180,24 +194,28 @@ export default function StudyDiary({ today }: { today: string }) {
           <p dir="auto">{entry.note}</p>
           <div className="diary-entry-actions">
             <button className="text-link" type="button" onClick={() => edit(entry)} disabled={busy} aria-label={`Edit note ${index + 1}`}><Pencil size={14} /> Edit</button>
-            {futureDay && <button className="text-link" type="button" aria-expanded={reminder?.id === entry.id} disabled={busy}
+            {reminderDateAllowed && !entry.reminderSent && <button className="text-link" type="button" aria-expanded={reminderId === entry.id} disabled={busy}
               onClick={() => {
-                setReminder(reminder?.id === entry.id ? undefined : { id: entry.id, time: entry.reminderTime ?? '' });
+                setReminderClock(Date.now());
+                setReminder(reminderId === entry.id ? undefined : { id: entry.id, time: entry.reminderTime ?? '' });
                 setReminderError('');
                 setMessage('');
               }}><Bell size={14} /> {entry.reminderTime ? 'Edit reminder' : 'Set reminder'}</button>}
           </div>
-          {futureDay && entry.reminderTime && <small className="diary-reminder-time">Email reminder at {entry.reminderTime} India time</small>}
-          {futureDay && reminder?.id === entry.id && <div>
+          {reminderDateAllowed && entry.reminderTime && <small className="diary-reminder-time">
+            {entry.reminderSent ? 'Email reminder sent' : `Email reminder at ${entry.reminderTime} India time`}
+          </small>}
+          {reminderDateAllowed && reminder?.id === entry.id && <div>
             {!auth?.mailConfigured ? <p>Email delivery is unavailable until SMTP is configured.</p> :
               !auth.account?.emailVerified && <Link className="text-link" to="/account">Verify your email to set a reminder</Link>}
+            {canSchedule && noTimesToday && <p>There are no reminder times left today.</p>}
             <form className="reminder-form" onSubmit={(event) => {
               event.preventDefault();
-              if (canSchedule && reminder.time) void saveReminder(entry.id, reminder.time);
+              if (canSchedule && !noTimesToday && reminder.time) void saveReminder(entry.id, reminder.time);
             }}>
-              {canSchedule && <>
+              {canSchedule && !noTimesToday && <>
                 <div><label htmlFor="diary-reminder-time">Reminder time · India time</label>
-                  <input id="diary-reminder-time" type="time" value={reminder.time} disabled={busy} required
+                  <input id="diary-reminder-time" type="time" value={reminder.time} min={earliestTime} disabled={busy} required
                     onChange={(event) => setReminder({ id: entry.id, time: event.target.value })} /></div>
                 <button className="button primary" disabled={busy || !reminder.time}>Save reminder</button>
               </>}
