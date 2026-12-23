@@ -213,3 +213,86 @@ it('verifies the account and delivers a scheduled current plan once, including a
   await resumed.sendDue();
   expect(messages).toHaveLength(2);
 });
+
+it('emails only the scheduled diary note on its future India date and persists delivery across restarts', async () => {
+  temp = mkdtempSync(join(tmpdir(), 'learnmate-diary-reminders-'));
+  const databasePath = join(temp, 'learnmate.sqlite');
+  let now = new Date('2026-12-08T19:00:00Z'); // December 9 in India.
+  const messages: Delivery[] = [];
+  let fail = false;
+  const mailer: Mailer = {
+    baseUrl: new URL('https://learnmate.example.test'),
+    async send(message) {
+      if (fail) throw new Error('Test mail failure');
+      messages.push(message);
+    },
+  };
+  const options = { quiet: true, clock: () => now, databasePath, mailer };
+  app = await createApp(options);
+  const server = app.getHttpServer();
+  const owner = request.agent(server);
+  const signup = await owner.post('/api/auth/signup').send(credentials).expect(201);
+  const cookie = String(signup.headers['set-cookie'][0]).split(';')[0];
+  const path = '/api/diary/2026-12-10';
+  const first = (await owner.post(path).send({ note: 'Old draft.' }).expect(201)).body[0];
+  const second = (await owner.post(path).send({ note: 'Another note.' }).expect(201)).body[1];
+  const reminder = `${path}/${first.id}/reminder`;
+  const secondReminder = `${path}/${second.id}/reminder`;
+  const time = { time: '09:00' };
+  await request(server).put(reminder).send(time).expect(401);
+  await owner.put(reminder).send(time).expect(409);
+  await owner.post('/api/auth/send-verification').send({}).expect(200);
+  const token = messages[0].text.match(/#([\w-]{43})/)?.[1];
+  await owner.post('/api/auth/verify-email').send({ token }).expect(200);
+  messages.length = 0;
+
+  for (const date of ['2026-12-08', '2026-12-09']) {
+    const oldPath = `/api/diary/${date}`;
+    const { id } = (await owner.post(oldPath).send({ note: 'Earlier note.' }).expect(201)).body[0];
+    await owner.put(`${oldPath}/${id}/reminder`).send(time).expect(409);
+  }
+  const other = request.agent(server);
+  await other.post('/api/auth/signup').send({ ...credentials, email: 'other@example.test' }).expect(201);
+  await other.put(reminder).send(time).expect(404);
+  await owner.put(`/api/diary/2026-12-11/${first.id}/reminder`).send(time).expect(404);
+  await owner.put(reminder).send({ time: '24:00' }).expect(400);
+  await owner.put(reminder).send(time).expect(200);
+  await owner.put(secondReminder).send(time).expect(200);
+  await owner.put(secondReminder).send({ time: null }).expect(200);
+  const note = 'Review Java loops.\nTry a nested loop.';
+  const edited = await owner.put(`${path}/${first.id}`).send({ note }).expect(200);
+  expect(edited.body).toEqual([{ id: first.id, note, reminderTime: '09:00' }, second]);
+  await app.get(Reminders).sendDue();
+  expect(messages).toHaveLength(0);
+
+  await app.close();
+  app = await createApp(options);
+  const restarted = request(app.getHttpServer());
+  expect((await restarted.get(path).set('Cookie', cookie).expect(200)).body).toEqual(edited.body);
+  const scheduler = app.get(Reminders);
+  now = new Date('2026-12-10T03:29:00Z');
+  await scheduler.sendDue();
+  expect(messages).toHaveLength(0);
+  now = new Date('2026-12-10T03:30:00Z');
+  fail = true;
+  await scheduler.sendDue();
+  expect(messages).toHaveLength(0);
+  fail = false;
+  now = new Date('2026-12-10T03:34:00Z');
+  await scheduler.sendDue();
+  expect(messages).toHaveLength(0);
+  now = new Date('2026-12-10T03:35:00Z');
+  await Promise.all([scheduler.sendDue(), scheduler.sendDue()]);
+  expect(messages).toHaveLength(1);
+  expect(messages[0]).toMatchObject({
+    to: 'student@example.test',
+    subject: 'LearnMate study diary reminder for 2026-12-10',
+    text: `Your study diary note for 2026-12-10\n\n${note}`,
+  });
+  await app.close();
+  app = await createApp(options);
+  await app.get(Reminders).sendDue();
+  now = new Date('2026-12-11T03:35:00Z');
+  await app.get(Reminders).sendDue();
+  expect(messages).toHaveLength(1);
+});

@@ -53,6 +53,8 @@ The overview counts your enrolled subjects, compares how many lessons you have c
 
 On the dashboard, select **Study diary** and choose a date. Enter a note and select **Save note**. You can save more than one note per day, and the calendar gets darker as the count rises. Select the date again to read the full notes or edit one. Use the month arrows to find earlier dates and **Today** to return to the current date in India time. The diary uses the same browser session and SQLite database as classroom progress. [Study diary with example notes](docs/demo/study-diary.png)
 
+For a saved note on a future date, choose **Set reminder** next to **Edit**, select an India time, and save. LearnMate emails the latest saved text of that note once on its diary date. Verify your email in **Account** and keep the backend running with email delivery configured. Use **Edit reminder** to change the time or remove the reminder before the diary date.
+
 ## Accounts and email reminders
 
 The dashboard opens after you sign in. To get started, select **Create an account** on the sign-in page. Creating an account keeps the classrooms and diary from your current guest session. Sign in to the same LearnMate server from another browser to open that account's work. You can sign out from **Account**.

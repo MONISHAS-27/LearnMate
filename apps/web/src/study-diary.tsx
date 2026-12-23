@@ -1,5 +1,7 @@
-import { BookOpen, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
+import { Bell, BookOpen, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { Link } from 'react-router-dom';
+import { useAuth } from './account';
 import { api, type DiaryDayCount, type DiaryEntry } from './api';
 import { useData } from './use-data';
 
@@ -17,10 +19,13 @@ function noteCount(count: number) {
 }
 
 export default function StudyDiary({ today }: { today: string }) {
+  const { data: auth } = useAuth();
   const [selectedDay, setSelectedDay] = useState(today);
   const [drafts, setDrafts] = useState<Record<string, string | undefined>>({});
   const [editingByDay, setEditingByDay] = useState<Record<string, string | undefined>>({});
-  const [busy, setBusy] = useState(false);
+  const [reminder, setReminder] = useState<{ id: string; time: string }>();
+  const [reminderError, setReminderError] = useState('');
+  const [pending, setPending] = useState<'note' | 'reminder'>();
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const selectedButton = useRef<HTMLButtonElement>(null);
@@ -40,6 +45,9 @@ export default function StudyDiary({ today }: { today: string }) {
   const editingId = editingByDay[selectedDay];
   const draftKey = editingId ?? selectedDay;
   const draft = drafts[draftKey] ?? '';
+  const busy = pending !== undefined;
+  const futureDay = selectedDay > today;
+  const canSchedule = auth?.mailConfigured && auth.account?.emailVerified;
 
   useEffect(() => {
     if (focusSelected.current) {
@@ -50,6 +58,8 @@ export default function StudyDiary({ today }: { today: string }) {
 
   function select(day: string) {
     setSelectedDay(day);
+    setReminder(undefined);
+    setReminderError('');
     setError('');
     setMessage('');
   }
@@ -88,7 +98,7 @@ export default function StudyDiary({ today }: { today: string }) {
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!draft.trim() || busy) return;
-    setBusy(true);
+    setPending('note');
     setError('');
     setMessage('');
     try {
@@ -106,7 +116,24 @@ export default function StudyDiary({ today }: { today: string }) {
     } catch (failure) {
       setError((failure as Error).message);
     } finally {
-      setBusy(false);
+      setPending(undefined);
+    }
+  }
+
+  async function saveReminder(id: string, time: string | null) {
+    if (busy) return;
+    setPending('reminder');
+    setMessage('');
+    setReminderError('');
+    try {
+      const entries = await api<DiaryEntry[]>(`${dayPath}/${id}/reminder`, { method: 'PUT', body: { time } });
+      dayData.update(entries);
+      setReminder(undefined);
+      setMessage(time === null ? 'Reminder removed.' : 'Reminder saved.');
+    } catch (failure) {
+      setReminderError((failure as Error).message);
+    } finally {
+      setPending(undefined);
     }
   }
 
@@ -151,7 +178,35 @@ export default function StudyDiary({ today }: { today: string }) {
         {!dayData.data && !dayData.error && <p className="notice" role="status">Loading notes…</p>}
         {dayData.data && dayData.data.length > 0 && <ul className="diary-entries">{dayData.data.map((entry, index) => <li key={entry.id}>
           <p dir="auto">{entry.note}</p>
-          <button className="text-link" type="button" onClick={() => edit(entry)} disabled={busy} aria-label={`Edit note ${index + 1}`}><Pencil size={14} /> Edit</button>
+          <div className="diary-entry-actions">
+            <button className="text-link" type="button" onClick={() => edit(entry)} disabled={busy} aria-label={`Edit note ${index + 1}`}><Pencil size={14} /> Edit</button>
+            {futureDay && <button className="text-link" type="button" aria-expanded={reminder?.id === entry.id} disabled={busy}
+              onClick={() => {
+                setReminder(reminder?.id === entry.id ? undefined : { id: entry.id, time: entry.reminderTime ?? '' });
+                setReminderError('');
+                setMessage('');
+              }}><Bell size={14} /> {entry.reminderTime ? 'Edit reminder' : 'Set reminder'}</button>}
+          </div>
+          {futureDay && entry.reminderTime && <small className="diary-reminder-time">Email reminder at {entry.reminderTime} India time</small>}
+          {futureDay && reminder?.id === entry.id && <div>
+            {!auth?.mailConfigured ? <p>Email delivery is unavailable until SMTP is configured.</p> :
+              !auth.account?.emailVerified && <Link className="text-link" to="/account">Verify your email to set a reminder</Link>}
+            <form className="reminder-form" onSubmit={(event) => {
+              event.preventDefault();
+              if (canSchedule && reminder.time) void saveReminder(entry.id, reminder.time);
+            }}>
+              {canSchedule && <>
+                <div><label htmlFor="diary-reminder-time">Reminder time · India time</label>
+                  <input id="diary-reminder-time" type="time" value={reminder.time} disabled={busy} required
+                    onChange={(event) => setReminder({ id: entry.id, time: event.target.value })} /></div>
+                <button className="button primary" disabled={busy || !reminder.time}>Save reminder</button>
+              </>}
+              <button className="button secondary" type="button" disabled={busy} onClick={() => setReminder(undefined)}>Cancel</button>
+              {entry.reminderTime && <button className="button secondary" type="button" disabled={busy}
+                onClick={() => void saveReminder(entry.id, null)}>Remove reminder</button>}
+            </form>
+            {reminderError && <p className="error" role="alert">{reminderError}</p>}
+          </div>}
         </li>)}</ul>}
         <form className="diary-form" onSubmit={save}>
           <label htmlFor="diary-note">{editingId ? 'Edit note' : 'Add a note'}</label>
@@ -162,7 +217,7 @@ export default function StudyDiary({ today }: { today: string }) {
           <div className="diary-actions">
             <span role="status">{message}</span>
             {editingId && <button className="button secondary" type="button" disabled={busy} onClick={() => { clearDraft(); setError(''); }}>Cancel edit</button>}
-            <button className="button primary" disabled={busy || !dayData.data || !draft.trim()}>{busy ? 'Saving…' : 'Save note'}</button>
+            <button className="button primary" disabled={busy || !dayData.data || !draft.trim()}>{pending === 'note' ? 'Saving…' : 'Save note'}</button>
           </div>
         </form>
       </section>
