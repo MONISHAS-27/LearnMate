@@ -354,3 +354,42 @@ test('toggles password visibility and opens password recovery on a narrow screen
   await reset.getByRole('link', { name: 'Request a new link' }).click();
   await expect(forgot).toBeVisible();
 });
+
+test('disables password recovery for an unknown email until it is edited', async ({ page }) => {
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { account: null, mailConfigured: true } }));
+  const requests: string[] = [];
+  const missingAccountMessage = 'No account was found for this email on this LearnMate server. Check your email address and try again.';
+  await page.route('**/api/auth/forgot-password', async (route) => {
+    const { email } = route.request().postDataJSON();
+    requests.push(email);
+    if (email === 'unknown@example.test') {
+      await route.fulfill({ status: 404, json: { message: missingAccountMessage } });
+    } else if (requests.length === 2) {
+      await route.fulfill({ status: 503, json: { message: 'Password reset email is unavailable.' } });
+    } else {
+      await route.fulfill({ status: 200, json: {} });
+    }
+  });
+
+  await page.goto('/forgot-password');
+  const forgot = page.getByRole('region', { name: 'Forgot your password?' });
+  const email = forgot.getByLabel('Email address');
+  const send = forgot.getByRole('button', { name: 'Send reset link' });
+  await email.fill('unknown@example.test');
+  await send.click();
+  await expect(forgot.getByRole('alert')).toHaveText(missingAccountMessage);
+  await expect(send).toBeDisabled();
+  await expect(email).toBeEditable();
+  await email.press('Enter');
+  expect(requests).toEqual(['unknown@example.test']);
+
+  await email.fill('learner@example.test');
+  await expect(forgot.getByRole('alert')).toHaveCount(0);
+  await expect(send).toBeEnabled();
+  await send.click();
+  await expect(forgot.getByRole('alert')).toHaveText('Password reset email is unavailable.');
+  await expect(send).toBeEnabled();
+  await send.click();
+  await expect(forgot.getByRole('status')).toContainText('Password reset requested.');
+  expect(requests).toEqual(['unknown@example.test', 'learner@example.test', 'learner@example.test']);
+});

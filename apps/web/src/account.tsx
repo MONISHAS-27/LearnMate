@@ -1,7 +1,7 @@
 import { BookOpen, CircleCheck, Eye, EyeOff, Mail } from 'lucide-react';
 import { createContext, useContext, useState, type ComponentPropsWithoutRef, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { api } from './api';
+import { api, ApiError } from './api';
 import { useData } from './use-data';
 
 interface Account {
@@ -124,10 +124,13 @@ export function ForgotPasswordPage() {
   const [busy, setBusy] = useState(false);
   const [requested, setRequested] = useState(false);
   const [error, setError] = useState('');
+  const [noAccount, setNoAccount] = useState(false);
   const mailConfigured = auth.data?.mailConfigured;
+  const submitDisabled = busy || !mailConfigured || noAccount;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitDisabled) return;
     const email = String(new FormData(event.currentTarget).get('email') ?? '').trim();
     if (!emailPattern.test(email)) {
       setError('Enter a valid email address.');
@@ -140,6 +143,7 @@ export function ForgotPasswordPage() {
       setRequested(true);
     } catch (failure) {
       setError((failure as Error).message);
+      setNoAccount(failure instanceof ApiError && failure.status === 404);
     } finally {
       setBusy(false);
     }
@@ -150,10 +154,11 @@ export function ForgotPasswordPage() {
       <p>Enter the email address you use for LearnMate. The reset link expires in 30 minutes.</p>
       <form className="account-form" onSubmit={submit} noValidate>
         <label htmlFor="forgot-email">Email address</label>
-        <input id="forgot-email" name="email" type="email" autoComplete="email" required maxLength={254} disabled={busy} />
+        <input id="forgot-email" name="email" type="email" autoComplete="email" required maxLength={254} disabled={busy}
+          onChange={() => { setNoAccount(false); setError(''); }} />
         {mailConfigured === false && <p className="error" role="alert">Password reset by email is unavailable. Contact the LearnMate administrator.</p>}
         {error && <p className="error" role="alert">{error}</p>}
-        <button className="button primary" disabled={busy || !mailConfigured}>{busy ? 'Requesting…' : 'Send reset link'}</button>
+        <button className="button primary" disabled={submitDisabled}>{busy ? 'Requesting…' : 'Send reset link'}</button>
         {auth.error && <button className="button secondary" type="button" onClick={auth.retry}>Retry connection</button>}
       </form>
     </>}
