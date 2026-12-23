@@ -157,7 +157,8 @@ export class Learning {
   addCustom(sessionId: string, id: string) {
     const row = this.classroom(sessionId, id);
     if (this.subject(row).source !== null) throw new BadRequestException('Only custom courses can be added from a draft.');
-    this.db.prepare('UPDATE classrooms SET draft = 0 WHERE id = ? AND session_id = ? AND draft = 1').run(id, sessionId);
+    this.db.prepare('UPDATE classrooms SET draft = 0, created_at = ? WHERE id = ? AND session_id = ? AND draft = 1')
+      .run(this.clock().toISOString(), id, sessionId);
     return this.detail(sessionId, id);
   }
 
