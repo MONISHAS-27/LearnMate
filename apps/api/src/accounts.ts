@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, HttpException, HttpStatus, Logger, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, HttpStatus, Logger, NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { promisify } from 'node:util';
@@ -111,7 +111,7 @@ export class Accounts {
     const key = await deriveKey(password, salt, 64) as Buffer;
     const matches = timingSafeEqual(key, Buffer.from(expected, 'hex'));
     if (!account) {
-      throw new UnauthorizedException('No account was found for this email on this LearnMate server. Check your email or select Create an account.');
+      throw new UnauthorizedException('No account was found for this email on this StudieBerry server. Check your email or select Create an account.');
     }
     if (!matches) throw new UnauthorizedException('The email or password is incorrect.');
     // Re-read the profile in case it changed while scrypt was running.
@@ -129,26 +129,31 @@ export class Accounts {
 
   requestPasswordReset(email: string, address: string) {
     const mailer = this.mailer;
-    if (!mailer) throw new ServiceUnavailableException('Password reset email is unavailable. Contact the LearnMate administrator.');
+    if (!mailer) throw new ServiceUnavailableException('Password reset email is unavailable. Contact the StudieBerry administrator.');
     this.limit(`request-reset:${address}`, 12);
+    const account = this.db.prepare('SELECT id FROM accounts WHERE email = ?').get(email) as { id: string } | undefined;
+    if (!account) {
+      throw new NotFoundException('No account was found for this email on this StudieBerry server. Check your email address and try again.');
+    }
+
     const resetToken = token();
     const now = this.clock().getTime();
     this.db.prepare('DELETE FROM password_resets WHERE expires_at <= ?').run(now);
     const { changes } = this.db.prepare(`
       INSERT INTO password_resets (account_id, token_hash, expires_at)
-      SELECT id, ?, ? FROM accounts WHERE email = ?
+      VALUES (?, ?, ?)
       ON CONFLICT(account_id) DO UPDATE SET token_hash = excluded.token_hash, expires_at = excluded.expires_at
       WHERE password_resets.expires_at <= ?
-    `).run(digest(resetToken), now + resetLifetime, email, now + resetLifetime - resetCooldown);
+    `).run(account.id, digest(resetToken), now + resetLifetime, now + resetLifetime - resetCooldown);
 
     if (changes) {
       const url = new URL('/reset-password', mailer.baseUrl);
       url.hash = resetToken;
-      // Respond independently of SMTP so delivery time and failures do not reveal accounts.
+      // Accept the request without waiting for SMTP delivery.
       setImmediate(async () => {
         try {
-          await mailer.send({ to: email, subject: 'Reset your LearnMate password',
-            text: `Reset your LearnMate password using this link.\n\n${url.href}\n\nThis link expires in 30 minutes and can be used once. If you did not request a reset, you can ignore this email.` });
+          await mailer.send({ to: email, subject: 'Reset your StudieBerry password',
+            text: `Reset your StudieBerry password using this link.\n\n${url.href}\n\nThis link expires in 30 minutes and can be used once. If you did not request a reset, you can ignore this email.` });
         } catch {
           this.logger.warn('The SMTP server could not deliver a password reset email.');
         }
@@ -195,8 +200,8 @@ export class Accounts {
     const url = new URL('/verify-email', this.mailer.baseUrl);
     url.hash = verification;
     try {
-      await this.mailer.send({ to: account.email, subject: 'Verify your LearnMate email',
-        text: `Verify your email to receive LearnMate study reminders.\n\n${url.href}\n\nThis link expires in one hour.` });
+      await this.mailer.send({ to: account.email, subject: 'Verify your StudieBerry email',
+        text: `Verify your email to receive StudieBerry study reminders.\n\n${url.href}\n\nThis link expires in one hour.` });
     } catch {
       this.db.prepare('UPDATE accounts SET verification_hash = NULL, verification_expires_at = NULL WHERE id = ? AND verification_hash = ?')
         .run(account.id, hash);

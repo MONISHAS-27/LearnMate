@@ -2,7 +2,7 @@ import { StrictMode, Suspense, lazy, useEffect, useId, useRef, useState, type Fo
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
-  Archive, ArrowLeft, ArrowRight, BookOpen, BookOpenCheck, Braces,
+  Archive, ArrowLeft, ArrowRight, BookOpen, BookOpenCheck, Braces, CalendarDays,
   Check, ChevronRight, CircleCheck, Clock3, CodeXml, ExternalLink, GraduationCap, LayoutDashboard,
   LibraryBig, ListChecks, Lock, Pencil, Plus, Sparkles, Target, Terminal, Trash2, Trophy, UserRound,
 } from 'lucide-react';
@@ -44,9 +44,9 @@ function Shell({ children }: { children: ReactNode }) {
     <a className="skip" href="#main-content">Skip to content</a>
     <header className="topbar">
       <div className="topbar-inner">
-        <Link to="/" className="brand" aria-label="LearnMate AI home">
+        <Link to="/" className="brand" aria-label="StudieBerry home">
           <span className="brand-icon"><BookOpen size={21} aria-hidden="true" /></span>
-          <span>LearnMate<span className="brand-accent"> AI</span></span>
+          <span>Studie<span className="brand-accent">Berry</span></span>
         </Link>
         <nav aria-label="Main navigation">
           {account && <NavLink to="/" end><LayoutDashboard size={17} /> Dashboard</NavLink>}
@@ -59,7 +59,7 @@ function Shell({ children }: { children: ReactNode }) {
       </div>
     </header>
     <main id="main-content" className="page">{children}</main>
-    <footer className="footer"><BookOpen size={15} /> LearnMate AI</footer>
+    <footer className="footer"><BookOpen size={15} /> StudieBerry</footer>
   </>;
 }
 
@@ -93,7 +93,7 @@ function DashboardPage() {
     <div className="page-heading dashboard-heading">
       <div><h1>Learning dashboard</h1><p>Track your progress and keep a study diary.</p></div>
       <div className="dashboard-actions">
-        <a className="button secondary" href="#study-diary">Study diary</a>
+        <a className="button secondary" href="#study-diary"><CalendarDays size={17} aria-hidden="true" /> Study diary</a>
         {hasClassrooms && <Link className="button primary" to="/courses">Explore courses</Link>}
       </div>
     </div>

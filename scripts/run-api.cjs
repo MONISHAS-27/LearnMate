@@ -25,7 +25,7 @@ const api = spawn(process.execPath, args, {
   stdio: 'inherit',
 });
 api.on('error', (error) => {
-  console.error('Unable to start the LearnMate API:', error.message);
+  console.error('Unable to start the StudieBerry API:', error.message);
   process.exitCode = 1;
 });
 api.on('exit', (code, signal) => {

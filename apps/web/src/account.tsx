@@ -1,7 +1,7 @@
 import { BookOpen, CircleCheck, Eye, EyeOff, Mail } from 'lucide-react';
 import { createContext, useContext, useState, type ComponentPropsWithoutRef, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { api } from './api';
+import { api, ApiError } from './api';
 import { useData } from './use-data';
 
 interface Account {
@@ -91,7 +91,7 @@ export function SignInPage({ signup = false }: { signup?: boolean }) {
     }
   }
 
-  return <AccountCard title={signup ? 'Create your account' : 'Sign in to LearnMate'}>
+  return <AccountCard title={signup ? 'Create your account' : 'Sign in to StudieBerry'}>
     <p>{signup ? 'Keep your classrooms, progress, and diary together in one account.' : 'Pick up your study plan, progress, and diary.'}</p>
     <form className="account-form" onSubmit={submit} noValidate>
       {signup && <>
@@ -113,7 +113,7 @@ export function SignInPage({ signup = false }: { signup?: boolean }) {
       <button className="button primary" disabled={busy || !auth.data}>{busy ? 'Please wait…' : signup ? 'Create account' : 'Sign in'}</button>
       {auth.error && <button className="button secondary" type="button" onClick={auth.retry}>Retry connection</button>}
     </form>
-    <p className="account-alternate">{signup ? 'Already have an account?' : 'New to LearnMate?'}{' '}
+    <p className="account-alternate">{signup ? 'Already have an account?' : 'New to StudieBerry?'}{' '}
       <Link className="text-link" to={signup ? '/signin' : '/signup'}>{signup ? 'Sign in' : 'Create an account'}</Link>
     </p>
   </AccountCard>;
@@ -124,10 +124,13 @@ export function ForgotPasswordPage() {
   const [busy, setBusy] = useState(false);
   const [requested, setRequested] = useState(false);
   const [error, setError] = useState('');
+  const [noAccount, setNoAccount] = useState(false);
   const mailConfigured = auth.data?.mailConfigured;
+  const submitDisabled = busy || !mailConfigured || noAccount;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitDisabled) return;
     const email = String(new FormData(event.currentTarget).get('email') ?? '').trim();
     if (!emailPattern.test(email)) {
       setError('Enter a valid email address.');
@@ -140,20 +143,22 @@ export function ForgotPasswordPage() {
       setRequested(true);
     } catch (failure) {
       setError((failure as Error).message);
+      setNoAccount(failure instanceof ApiError && failure.status === 404);
     } finally {
       setBusy(false);
     }
   }
 
   return <AccountCard title="Forgot your password?">
-    {requested ? <p className="success" role="status">If an account exists for that address, you’ll receive a reset link. Check your inbox and spam folder.</p> : <>
-      <p>Enter the email address you use for LearnMate. The reset link expires in 30 minutes.</p>
+    {requested ? <p className="success" role="status">Password reset requested. Check your inbox and spam folder for the reset link.</p> : <>
+      <p>Enter the email address you use for StudieBerry. The reset link expires in 30 minutes.</p>
       <form className="account-form" onSubmit={submit} noValidate>
         <label htmlFor="forgot-email">Email address</label>
-        <input id="forgot-email" name="email" type="email" autoComplete="email" required maxLength={254} disabled={busy} />
-        {mailConfigured === false && <p className="error" role="alert">Password reset by email is unavailable. Contact the LearnMate administrator.</p>}
+        <input id="forgot-email" name="email" type="email" autoComplete="email" required maxLength={254} disabled={busy}
+          onChange={() => { setNoAccount(false); setError(''); }} />
+        {mailConfigured === false && <p className="error" role="alert">Password reset by email is unavailable. Contact the StudieBerry administrator.</p>}
         {error && <p className="error" role="alert">{error}</p>}
-        <button className="button primary" disabled={busy || !mailConfigured}>{busy ? 'Requesting…' : 'Send reset link'}</button>
+        <button className="button primary" disabled={submitDisabled}>{busy ? 'Requesting…' : 'Send reset link'}</button>
         {auth.error && <button className="button secondary" type="button" onClick={auth.retry}>Retry connection</button>}
       </form>
     </>}
@@ -276,7 +281,7 @@ export function AccountPage() {
     <div className="account-verification">
       {account.emailVerified ? <p className="success"><CircleCheck size={18} aria-hidden="true" /> Email verified</p> : <>
         <h2>Verify your email</h2>
-        <p>{mailConfigured ? 'Confirm your address to receive study-plan reminders.' : 'Email delivery must be configured on the LearnMate server before verification is available.'}</p>
+        <p>{mailConfigured ? 'Confirm your address to receive study-plan reminders.' : 'Email delivery must be configured on the StudieBerry server before verification is available.'}</p>
         {mailConfigured && <button className="button primary" onClick={() => action('send-verification')} disabled={busy}>Send verification email</button>}
       </>}
       {status && <p className="success" role="status">{status}</p>}
@@ -315,7 +320,7 @@ export function VerifyEmailPage() {
 
   return <AccountCard title="Verify your email">
     {verified ? <p className="success" role="status"><CircleCheck size={18} aria-hidden="true" /> Your email is verified.</p> : <>
-      <p>{token ? 'Confirm this email address for LearnMate study reminders.' : 'Open the verification link from your email.'}</p>
+      <p>{token ? 'Confirm this email address for StudieBerry study reminders.' : 'Open the verification link from your email.'}</p>
       {token && <button className="button primary" onClick={verify} disabled={busy}>{busy ? 'Verifying…' : 'Confirm email'}</button>}
     </>}
     {error && <p className="error" role="alert">{error}</p>}

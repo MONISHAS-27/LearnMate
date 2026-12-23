@@ -1,12 +1,12 @@
-# LearnMate AI
+# StudieBerry
 
-LearnMate helps a beginner decide what to study today, practice it, and see their progress. Start with Python, Java, HTML, CSS, JavaScript, DSA, Aptitude, TNPSC Group IV, TNPSC Group II, or TNPSC Group IIA. A configured AI provider can generate a classroom for each subject. The built-in examples provide three lessons, practice activities, and a short quiz when generation is unavailable.
+StudieBerry helps a beginner decide what to study today, practice it, and see their progress. Start with Python, Java, HTML, CSS, JavaScript, DSA, Aptitude, TNPSC Group IV, TNPSC Group II, or TNPSC Group IIA. A configured AI provider can generate a classroom for each subject. The built-in examples provide three lessons, practice activities, and a short quiz when generation is unavailable.
 
 See the [Python study plan](docs/demo/python-study-plan.png), [dashboard with example chart data](docs/demo/learning-dashboard.png), and [mobile TNPSC lesson](docs/demo/tnpsc-mobile-lesson.png) from the release demo.
 
 ## Run the release
 
-Use Node.js 24 LTS to develop LearnMate. The runnable ZIP also supports Node.js 22.12 or newer within the 22.x line. Extract the ZIP and run these commands in the folder containing `package.json`. The ZIP includes both source trees and the production build.
+Use Node.js 24 LTS to develop StudieBerry. The runnable ZIP also supports Node.js 22.12 or newer within the 22.x line. Extract the ZIP and run these commands in the folder containing `package.json`. The ZIP includes both source trees and the production build.
 
 ```sh
 npm ci --omit=dev
@@ -29,15 +29,15 @@ To develop with live reload, run `npm run dev` from the project root. This start
 
 Use **Search courses** and the category filters in the catalog. In a classroom, **Edit settings** changes the goal or daily study time while keeping completed lessons and quiz scores. Changes to those settings or lesson progress clear the saved plan so you can generate one for your next session.
 
-For catalog subjects, sign in, select **Start course**, and choose **Generate classroom**. LearnMate creates a roadmap and first lesson for your goal. Select **Add to classroom** when you’re ready to study. When the provider is unavailable or generation fails, LearnMate opens the built-in example. You can also generate an AI classroom from a previously saved example without losing its progress.
+For catalog subjects, sign in, select **Start course**, and choose **Generate classroom**. StudieBerry creates a roadmap and first lesson for your goal. Select **Add to classroom** when you’re ready to study. When the provider is unavailable or generation fails, StudieBerry opens the built-in example. You can also generate an AI classroom from a previously saved example without losing its progress.
 
 For topics outside the catalog, sign in and open **Courses → Add custom subject**. Enter your goal and daily study time, then select **Generate course**. The AI provider groups related basics into sections and plans lessons around meaningful skills. Review the full roadmap and first lesson in the draft. Select **Add to classroom** to start studying and make the course appear in **Courses → Custom subjects** and on the dashboard. Each new lesson includes explanations and key points, a worked example, a practice exercise, and a way to check your work.
 
-While you read a custom lesson, LearnMate prepares the next one in the background. Mark the current lesson complete and select **Unlock next lesson** to open it. After the last lesson, open the quiz page and select **Generate final quiz**. In an older custom classroom, **Improve remaining roadmap** reorganizes topics whose lessons haven’t been written yet. Open an existing short lesson and select **Generate a detailed lesson** to expand it in place. These actions preserve saved progress.
+While you read a custom lesson, StudieBerry prepares the next one in the background. Mark the current lesson complete and select **Unlock next lesson** to open it. After the last lesson, open the quiz page and select **Generate final quiz**. In an older custom classroom, **Improve remaining roadmap** reorganizes topics whose lessons haven’t been written yet. Open an existing short lesson and select **Generate a detailed lesson** to expand it in place. These actions preserve saved progress.
 
 In a saved classroom, open a lesson and select **Highlight**. Select as many words or sentences as you want to keep, then click **Save highlights** to save them together. Highlights appear when you reopen the same lesson.
 
-When AI is configured, it can suggest relevant GeeksforGeeks articles. LearnMate checks the suggested pages from the server and displays available links under **Study more on GeeksforGeeks**. Lessons open while the links are being checked.
+When AI is configured, it can suggest relevant GeeksforGeeks articles. StudieBerry checks the suggested pages from the server and displays available links under **Study more on GeeksforGeeks**. Lessons open while the links are being checked.
 
 When AI is unavailable, you can open saved classrooms and generate built-in study plans for their lessons.
 
@@ -53,11 +53,11 @@ The overview counts your enrolled subjects, compares how many lessons you have c
 
 On the dashboard, select **Study diary** and choose a date. Enter a note and select **Save note**. You can save more than one note per day, and the calendar gets darker as the count rises. Select the date again to read the full notes or edit one. Use the month arrows to find earlier dates and **Today** to return to the current date in India time. The diary uses the same browser session and SQLite database as classroom progress. [Study diary with example notes](docs/demo/study-diary.png)
 
-For a saved note dated today or later, choose **Set reminder** next to **Edit**, select an India time, and save. For today, pick a time later than the current time in India. LearnMate emails the latest saved text of that note once on its diary date. Verify your email in **Account** and keep the backend running with email delivery configured. Use **Edit reminder** to change the time or remove a pending reminder.
+For a saved note dated today or later, choose **Set reminder** next to **Edit**, select an India time, and save. For today, pick a time later than the current time in India. StudieBerry emails the latest saved text of that note once on its diary date. Verify your email in **Account** and keep the backend running with email delivery configured. Use **Edit reminder** to change the time or remove a pending reminder.
 
 ## Accounts and email reminders
 
-The dashboard opens after you sign in. To get started, select **Create an account** on the sign-in page. Creating an account keeps the classrooms and diary from your current guest session. Sign in to the same LearnMate server from another browser to open that account's work. You can sign out from **Account**.
+The dashboard opens after you sign in. To get started, select **Create an account** on the sign-in page. Creating an account keeps the classrooms and diary from your current guest session. Sign in to the same StudieBerry server from another browser to open that account's work. You can sign out from **Account**.
 
 To recover an account, select **Forgot password?** on the sign-in page, enter the account email, and open the reset link from your inbox. Set a new password, then sign in again. A link expires after 30 minutes and works once. Resetting your password signs your account out on all devices and keeps your study data.
 
@@ -67,24 +67,24 @@ To send email, create or edit `.env` at the repository root. Use your mail provi
 APP_BASE_URL=http://localhost:3000
 SMTP_HOST=smtp.example.com
 SMTP_PORT=587
-SMTP_FROM=learnmate@example.com
-SMTP_USER=learnmate@example.com
+SMTP_FROM=studieberry@example.com
+SMTP_USER=studieberry@example.com
 SMTP_PASS=your-provider-smtp-password
 ```
 
 Use the deployed HTTPS URL for `APP_BASE_URL` when other devices need to open the links. Port 587 uses STARTTLS, and port 465 uses implicit TLS. If you run a local SMTP test server, you can use its loopback host and port with empty `SMTP_USER` and `SMTP_PASS`.
 
-1. Restart LearnMate. Open **Account**, select **Send verification email**, then follow the link from your inbox and select **Confirm email**.
+1. Restart StudieBerry. Open **Account**, select **Send verification email**, then follow the link from your inbox and select **Confirm email**.
 2. Open a classroom and use **Daily email reminder** to set a time in India time. The email includes the current saved study plan or a built-in plan for the next lesson.
-3. Leave the LearnMate backend running so it can send reminders. It checks every 30 seconds and keeps delivery records in SQLite to avoid resending a successful reminder on the same day. If LearnMate starts after the selected time, it can still send that day's reminder. Use **Turn off** to stop reminders for the classroom.
+3. Leave the StudieBerry backend running so it can send reminders. It checks every 30 seconds and keeps delivery records in SQLite to avoid resending a successful reminder on the same day. If StudieBerry starts after the selected time, it can still send that day's reminder. Use **Turn off** to stop reminders for the classroom.
 
 ## Use NVIDIA's hosted developer API
 
 1. Sign in to NVIDIA Build and use an NVIDIA Developer API key. [Nemotron 3.5 Super VL](https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b)
-2. Add `NVIDIA_API_KEY=your_nvidia_key` to your existing `.env` next to `package.json`, or set it as a secret on your deployment. Restart LearnMate.
-3. Generate a study plan or a custom classroom. LearnMate defaults to `nvidia/nemotron-3.5-super-vl-120b-a12b` and validates its lesson and study-plan responses before saving.
+2. Add `NVIDIA_API_KEY=your_nvidia_key` to your existing `.env` next to `package.json`, or set it as a secret on your deployment. Restart StudieBerry.
+3. Generate a study plan or a custom classroom. StudieBerry defaults to `nvidia/nemotron-3.5-super-vl-120b-a12b` and validates its lesson and study-plan responses before saving.
 
-To use another active NVIDIA chat model, set `NVIDIA_MODEL` to the exact `model` value from its NVIDIA Build API example and restart LearnMate. HTTP 410 means the configured endpoint has been retired.
+To use another active NVIDIA chat model, set `NVIDIA_MODEL` to the exact `model` value from its NVIDIA Build API example and restart StudieBerry. HTTP 410 means the configured endpoint has been retired.
 
 NVIDIA developer access is subject to your account's available quota and terms. The backend needs HTTPS access to `integrate.api.nvidia.com`. A configured NVIDIA key takes priority over OpenRouter, Ollama, and OpenAI. [NVIDIA API catalog](https://build.nvidia.com/)
 
@@ -92,29 +92,29 @@ NVIDIA developer access is subject to your account's available quota and terms. 
 
 1. Create an API key in OpenRouter. [OpenRouter API keys](https://openrouter.ai/settings/keys)
 2. Add `OPENROUTER_API_KEY=your_openrouter_key` to your existing `.env` next to `package.json`. For deployment, set it as a secret on the backend host. Keep the key private.
-3. Restart LearnMate and select **Generate study plan** in a classroom or **Generate course** for a custom subject. Plans returned by the model are marked **AI-generated plan**.
+3. Restart StudieBerry and select **Generate study plan** in a classroom or **Generate course** for a custom subject. Plans returned by the model are marked **AI-generated plan**.
 
-Leave `NVIDIA_API_KEY` empty to select OpenRouter. LearnMate uses `meta/muse-ember-1.1:free` with a zero-price routing limit. The OpenRouter key takes priority over Ollama and OpenAI settings. Students use a browser, and requests share the server's OpenRouter quota. The backend needs HTTPS access to `openrouter.ai`. [Muse Ember 1.1 free route](https://openrouter.ai/meta/muse-ember-1.1:free) · [OpenRouter rate limits](https://openrouter.ai/docs/api/reference/limits)
+Leave `NVIDIA_API_KEY` empty to select OpenRouter. StudieBerry uses `meta/muse-ember-1.1:free` with a zero-price routing limit. The OpenRouter key takes priority over Ollama and OpenAI settings. Students use a browser, and requests share the server's OpenRouter quota. The backend needs HTTPS access to `openrouter.ai`. [Muse Ember 1.1 free route](https://openrouter.ai/meta/muse-ember-1.1:free) · [OpenRouter rate limits](https://openrouter.ai/docs/api/reference/limits)
 
 ## Use a free local AI model
 
 1. Install [Ollama for Windows](https://ollama.com/download/windows), then run `ollama pull qwen2.5:1.5b` in a terminal. Keep Ollama running.
-2. Leave `NVIDIA_API_KEY` and `OPENROUTER_API_KEY` empty and add the following to your existing LearnMate `.env` next to `package.json`. If you’re setting up a fresh copy, first copy `.env.example` to `.env`.
+2. Leave `NVIDIA_API_KEY` and `OPENROUTER_API_KEY` empty and add the following to your existing StudieBerry `.env` next to `package.json`. If you’re setting up a fresh copy, first copy `.env.example` to `.env`.
 
    ```dotenv
    OLLAMA_MODEL=qwen2.5:1.5b
    OLLAMA_BASE_URL=http://127.0.0.1:11434
    ```
 
-3. Restart LearnMate, open a classroom, and select **Generate study plan**. A successful model response shows **AI-generated plan**. After the initial model download, Ollama can generate plans on your computer without an AI API key or per-request fee.
+3. Restart StudieBerry, open a classroom, and select **Generate study plan**. A successful model response shows **AI-generated plan**. After the initial model download, Ollama can generate plans on your computer without an AI API key or per-request fee.
 
-For a hosted release, run Ollama on the LearnMate server or on a private service the backend can reach. Set `OLLAMA_BASE_URL` to that service's internal URL. Users can generate plans from their browsers with the server's shared model. Keep Ollama's API on loopback or a private network.
+For a hosted release, run Ollama on the StudieBerry server or on a private service the backend can reach. Set `OLLAMA_BASE_URL` to that service's internal URL. Users can generate plans from their browsers with the server's shared model. Keep Ollama's API on loopback or a private network.
 
 ## Configure OpenAI instead
 
-Leave `NVIDIA_API_KEY`, `OPENROUTER_API_KEY`, and `OLLAMA_MODEL` empty and set `OPENAI_API_KEY` and `OPENAI_MODEL` in the server configuration. Choose a Responses API model that supports structured outputs. The provider's billing is separate from a ChatGPT subscription. Restart LearnMate after changing the configuration.
+Leave `NVIDIA_API_KEY`, `OPENROUTER_API_KEY`, and `OLLAMA_MODEL` empty and set `OPENAI_API_KEY` and `OPENAI_MODEL` in the server configuration. Choose a Responses API model that supports structured outputs. The provider's billing is separate from a ChatGPT subscription. Restart StudieBerry after changing the configuration.
 
-LearnMate validates lesson IDs and time allocations before saving any AI plan. With no AI provider configured, or if the model is unavailable, times out, or sends invalid output, the classroom shows a **Built-in plan**.
+StudieBerry validates lesson IDs and time allocations before saving any AI plan. With no AI provider configured, or if the model is unavailable, times out, or sends invalid output, the classroom shows a **Built-in plan**.
 
 ## Checks and demo
 

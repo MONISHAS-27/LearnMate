@@ -289,7 +289,7 @@ test('requires sign-in for the dashboard and preserves guest notes on sign-up', 
   await expect(navigation.getByRole('link', { name: 'தமிழ் Learner', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();
 
-  const signin = page.getByRole('region', { name: 'Sign in to LearnMate' });
+  const signin = page.getByRole('region', { name: 'Sign in to StudieBerry' });
   await expect(signin).toBeVisible();
   await expect(navigation.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
   await page.goto('/');
@@ -298,7 +298,7 @@ test('requires sign-in for the dashboard and preserves guest notes on sign-up', 
   await signin.getByLabel('Email address').fill('unregistered@example.test');
   await signin.getByLabel('Password', { exact: true }).fill('wrong-password');
   await signin.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(signin.getByRole('alert')).toHaveText('No account was found for this email on this LearnMate server. Check your email or select Create an account.');
+  await expect(signin.getByRole('alert')).toHaveText('No account was found for this email on this StudieBerry server. Check your email or select Create an account.');
   await signin.getByLabel('Email address').fill('learner@example.com');
   await signin.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(signin.getByRole('alert')).toHaveText('The email or password is incorrect.');
@@ -322,7 +322,7 @@ test('requires sign-in for the dashboard and preserves guest notes on sign-up', 
 test('toggles password visibility and opens password recovery on a narrow screen', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 812 });
   await page.goto('/signin');
-  const signin = page.getByRole('region', { name: 'Sign in to LearnMate' });
+  const signin = page.getByRole('region', { name: 'Sign in to StudieBerry' });
   const password = signin.getByLabel('Password', { exact: true });
   await password.fill('example-password');
   await expect(password).toHaveAttribute('type', 'password');
@@ -353,4 +353,43 @@ test('toggles password visibility and opens password recovery on a narrow screen
   await expect(reset.getByText('Open the reset link from your email, or request a new one.')).toBeVisible();
   await reset.getByRole('link', { name: 'Request a new link' }).click();
   await expect(forgot).toBeVisible();
+});
+
+test('disables password recovery for an unknown email until it is edited', async ({ page }) => {
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { account: null, mailConfigured: true } }));
+  const requests: string[] = [];
+  const missingAccountMessage = 'No account was found for this email on this StudieBerry server. Check your email address and try again.';
+  await page.route('**/api/auth/forgot-password', async (route) => {
+    const { email } = route.request().postDataJSON();
+    requests.push(email);
+    if (email === 'unknown@example.test') {
+      await route.fulfill({ status: 404, json: { message: missingAccountMessage } });
+    } else if (requests.length === 2) {
+      await route.fulfill({ status: 503, json: { message: 'Password reset email is unavailable.' } });
+    } else {
+      await route.fulfill({ status: 200, json: {} });
+    }
+  });
+
+  await page.goto('/forgot-password');
+  const forgot = page.getByRole('region', { name: 'Forgot your password?' });
+  const email = forgot.getByLabel('Email address');
+  const send = forgot.getByRole('button', { name: 'Send reset link' });
+  await email.fill('unknown@example.test');
+  await send.click();
+  await expect(forgot.getByRole('alert')).toHaveText(missingAccountMessage);
+  await expect(send).toBeDisabled();
+  await expect(email).toBeEditable();
+  await email.press('Enter');
+  expect(requests).toEqual(['unknown@example.test']);
+
+  await email.fill('learner@example.test');
+  await expect(forgot.getByRole('alert')).toHaveCount(0);
+  await expect(send).toBeEnabled();
+  await send.click();
+  await expect(forgot.getByRole('alert')).toHaveText('Password reset email is unavailable.');
+  await expect(send).toBeEnabled();
+  await send.click();
+  await expect(forgot.getByRole('status')).toContainText('Password reset requested.');
+  expect(requests).toEqual(['unknown@example.test', 'learner@example.test', 'learner@example.test']);
 });

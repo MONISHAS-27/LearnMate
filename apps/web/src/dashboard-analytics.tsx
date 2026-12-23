@@ -9,10 +9,10 @@ import type { Dashboard, DashboardClassroom } from './api';
 
 const dateLabel = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const attemptDateLabel = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-const axisTick = { fill: '#536760', fontSize: 12 };
-const lessonColor = '#26785e';
-const passColor = '#63509c';
-const attemptColor = '#b96b2c';
+const axisTick = { fill: 'var(--muted)', fontSize: 12 };
+const lessonColor = 'var(--chart-lesson)';
+const passColor = 'var(--chart-quiz)';
+const attemptColor = '#a15f79';
 
 function labelDate(date: string, formatter = dateLabel) {
   return formatter.format(new Date(`${date}T00:00:00Z`));
@@ -22,7 +22,7 @@ function ClassroomDistribution({ classrooms }: { classrooms: DashboardClassroom[
   const counts = [
     { name: 'In progress', count: classrooms.filter(({ archived, isComplete }) => !archived && !isComplete).length, fill: lessonColor },
     { name: 'Completed', count: classrooms.filter(({ archived, isComplete }) => !archived && isComplete).length, fill: passColor },
-    { name: 'Archived', count: classrooms.filter(({ archived }) => archived).length, fill: '#858b98' },
+    { name: 'Archived', count: classrooms.filter(({ archived }) => archived).length, fill: '#82778c' },
   ];
   const slices = counts.filter(({ count }) => count > 0);
   return <section className="panel analytics-panel" aria-labelledby="classroom-distribution-heading">
@@ -79,11 +79,11 @@ function LessonProgress({ classroom }: { classroom: DashboardClassroom }) {
     <div className="subject-chart-plot" aria-hidden="true">
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={lessonProgress} margin={{ top: 9, right: 12, left: 0, bottom: 0 }} accessibilityLayer={false}>
-          <CartesianGrid vertical={false} stroke="#e0e8e3" strokeDasharray="4 4" />
+          <CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="4 4" />
           <XAxis dataKey="date" tickFormatter={(date) => labelDate(date)} tick={axisTick} tickLine={false} axisLine={false} minTickGap={12} />
           <YAxis domain={[0, totalLessons]} tickCount={totalLessons + 1} allowDecimals={false} tick={axisTick} width={22} tickLine={false} axisLine={false} />
           <Tooltip labelFormatter={(date) => typeof date === 'string' ? labelDate(date) : date} />
-          <Area type="stepAfter" dataKey="completed" name="Lessons completed" fill="#d9eee3" stroke={lessonColor} strokeWidth={2}
+          <Area type="stepAfter" dataKey="completed" name="Lessons completed" fill="var(--accent-soft)" stroke={lessonColor} strokeWidth={2}
             dot={{ r: 3, fill: lessonColor, strokeWidth: 0 }} isAnimationActive={false} />
         </AreaChart>
       </ResponsiveContainer>
@@ -112,14 +112,14 @@ function QuizMarks({ classroom, passMark }: { classroom: DashboardClassroom; pas
       <div className="subject-chart-plot" aria-hidden="true">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={quizMarks} margin={{ top: 21, right: 12, left: 0, bottom: 0 }} accessibilityLayer={false}>
-            <CartesianGrid vertical={false} stroke="#e0e8e3" strokeDasharray="4 4" />
+          <CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="4 4" />
             <XAxis dataKey="attempt" tickFormatter={(attempt) => `#${attempt}`} tick={axisTick} tickLine={false} axisLine={false} />
             <YAxis domain={[0, maxScore]} tickCount={maxScore + 1} allowDecimals={false} tick={axisTick} width={22} tickLine={false} axisLine={false} />
-            <Tooltip labelFormatter={(attempt) => `Attempt ${attempt}`} cursor={{ fill: '#f2f3f6' }} />
-            <ReferenceLine y={passMark} stroke="#6d7586" strokeDasharray="5 4" />
+            <Tooltip labelFormatter={(attempt) => `Attempt ${attempt}`} cursor={{ fill: 'var(--surface-soft)' }} />
+            <ReferenceLine y={passMark} stroke="var(--muted)" strokeDasharray="5 4" />
             <Bar dataKey="score" name="Marks" maxBarSize={26} minPointSize={2} radius={[4, 4, 0, 0]} isAnimationActive={false}>
               {quizMarks.map(({ attempt, score }) => <Cell key={attempt} fill={score >= passMark ? passColor : attemptColor} />)}
-              <LabelList dataKey="score" position="top" fill="#394747" fontSize={12} />
+              <LabelList dataKey="score" position="top" fill="var(--ink)" fontSize={12} />
             </Bar>
           </BarChart>
         </ResponsiveContainer>

@@ -20,12 +20,12 @@ export default function Activity({ days }: { days: ActivityDay[] }) {
     <div className="chart" aria-hidden="true">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 8, right: 2, left: 0, bottom: 0 }} accessibilityLayer={false}>
-          <CartesianGrid vertical={false} stroke="#e5ebe9" strokeDasharray="4 4" />
-          <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: '#526462', fontSize: 11 }} />
-          <YAxis allowDecimals={false} width={21} domain={[0, (max: number) => Math.max(3, max)]} tickLine={false} axisLine={false} tick={{ fill: '#526462', fontSize: 11 }} />
-          <Tooltip labelFormatter={(label, payload) => payload?.[0]?.payload.full ?? label} cursor={{ fill: '#eef5f1' }} />
-          <Bar dataKey="lessons" name="Lessons completed" fill="#26785e" radius={[5, 5, 0, 0]} maxBarSize={16} />
-          <Bar dataKey="quizzes" name="Quizzes passed" fill="#e5a34c" radius={[5, 5, 0, 0]} maxBarSize={16} />
+          <CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="4 4" />
+          <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: 'var(--muted)', fontSize: 11 }} />
+          <YAxis allowDecimals={false} width={21} domain={[0, (max: number) => Math.max(3, max)]} tickLine={false} axisLine={false} tick={{ fill: 'var(--muted)', fontSize: 11 }} />
+          <Tooltip labelFormatter={(label, payload) => payload?.[0]?.payload.full ?? label} cursor={{ fill: 'var(--surface-soft)' }} />
+          <Bar dataKey="lessons" name="Lessons completed" fill="var(--chart-lesson)" radius={[5, 5, 0, 0]} maxBarSize={16} />
+          <Bar dataKey="quizzes" name="Quizzes passed" fill="var(--chart-quiz)" radius={[5, 5, 0, 0]} maxBarSize={16} />
         </BarChart>
       </ResponsiveContainer>
     </div>
