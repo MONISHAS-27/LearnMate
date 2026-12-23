@@ -180,6 +180,12 @@ The user asked for relevant GeeksforGeeks references at the bottom of lessons an
 
 The API tests used simulated GeeksforGeeks responses for an available article, a missing page, and a redirect outside GeeksforGeeks. Chromium checked that an available article appeared at the bottom of a lesson and a missing page stayed hidden. Live access to GeeksforGeeks from the Cloud workspace returned HTTP 403. The change builds on `86d6390` and the saved lesson highlights in the same checkout.
 
+## Recently added courses
+
+The user asked for newly added subjects at the top of Explore courses. Added classrooms now appear first, with the most recently added at the top. Newly published drafts are ordered by when the learner selects **Add to classroom**. The catalog keeps one card for each subject and applies search and category filters to the ordered list.
+
+The API test publishes drafts in the opposite order from generation and checks that adding one twice keeps its original position. Chromium checks the card order after adding Java and Python. This work builds on `4b76f38`.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

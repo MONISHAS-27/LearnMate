@@ -584,6 +584,28 @@ it('explains a retired NVIDIA endpoint and saves no partial classroom', async ()
 });
 
 describe('custom subjects', () => {
+  it('orders classrooms by when the learner added them', async () => {
+    let now = Date.now();
+    const server = await start(undefined, ':memory:', () => new Date(now), {
+      provider: 'ollama', generate: async (request) => courseDraft(request),
+    });
+    const cookie = await signUp(server);
+    const create = (title: string) => server.post('/api/classrooms/custom').set('Cookie', cookie)
+      .send({ ...customInput, title }).expect(201);
+    const firstDraft = await create(customInput.title);
+    now += 31_000;
+    const secondDraft = await create('Street photography');
+    const add = (id: string) => server.post(`/api/classrooms/${id}/add`).set('Cookie', cookie).send({}).expect(200);
+
+    await add(secondDraft.body.id);
+    now += 1000;
+    await add(firstDraft.body.id);
+    now += 1000;
+    await add(secondDraft.body.id);
+    const list = await server.get('/api/classrooms').set('Cookie', cookie).expect(200);
+    expect(list.body.map(({ id }: { id: string }) => id)).toEqual([firstDraft.body.id, secondDraft.body.id]);
+  });
+
   it('returns only available GeeksforGeeks pages suggested for an unlocked lesson', async () => {
     const valid = 'https://www.geeksforgeeks.org/digital-camera-exposure/';
     const missing = 'https://www.geeksforgeeks.org/missing-article/';

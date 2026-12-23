@@ -208,12 +208,22 @@ function CoursesPage() {
     isOpen.current = true;
     return () => { isOpen.current = false; };
   }, []);
-  const customSubjects = classrooms.data?.map(({ subject }) => subject).filter(({ category }) => category === 'Custom subjects') ?? [];
   const aiAvailable = Boolean(catalog.data?.[0]?.aiAvailable);
+  const catalogById = new Map(catalog.data?.map((subject) => [subject.id, subject]));
+  const generatedSubjects = new Set(classrooms.data?.map(({ catalogSubjectId }) => catalogSubjectId));
+  const addedCourses = (classrooms.data ?? []).flatMap((classroom) => {
+    const { subject, catalogSubjectId } = classroom;
+    const example = !catalogSubjectId && catalogById.has(subject.id);
+    if (example && (aiAvailable || generatedSubjects.has(subject.id))) return [];
+    return [{ subject: catalogById.get(catalogSubjectId ?? subject.id) ?? subject, classroom }];
+  });
+  const addedSubjectIds = new Set(addedCourses.map(({ subject }) => subject.id));
   const categories = ['All courses', 'Programming', 'Web development', 'Quantitative skills', 'Exam preparation'];
-  if (customSubjects.length) categories.push('Custom subjects');
+  if (addedCourses.some(({ subject }) => subject.category === 'Custom subjects')) categories.push('Custom subjects');
   const query = search.trim().toLowerCase();
-  const courses = [...(catalog.data ?? []), ...customSubjects].filter((subject) =>
+  const otherCourses = (catalog.data ?? []).filter(({ id }) => !addedSubjectIds.has(id))
+    .map((subject) => ({ subject, classroom: undefined }));
+  const courses = [...addedCourses, ...otherCourses].filter(({ subject }) =>
     (category === 'All courses' || subject.category === category) &&
     `${subject.title} ${subject.description}`.toLowerCase().includes(query));
 
@@ -255,17 +265,14 @@ function CoursesPage() {
         {query && <p>Use Add custom subject to start a classroom for this topic.</p>}
         <button className="button secondary" onClick={() => { setSearch(''); setCategory('All courses'); }}>Clear filters</button>
       </div>}
-      <div className="catalog">{courses.map((subject) => {
+      <div className="catalog">{courses.map(({ subject, classroom }) => {
         const custom = subject.category === 'Custom subjects';
-        const generated = classrooms.data?.find((entry) => entry.catalogSubjectId === subject.id);
-        const classroom = generated ?? ((custom || !aiAvailable)
-          ? classrooms.data?.find((entry) => entry.subject.id === subject.id) : undefined);
         return <article className="panel course-card" key={subject.id}>
           <div className="course-top"><CourseIcon id={subject.id} /><span>{subject.category}</span></div>
           <h2>{subject.title}</h2><p>{subject.description}</p>
           <div className="course-footer">
             {custom ? classroom && <span><BookOpen size={15} aria-hidden="true" /> {classroom.totalLessons} lessons</span>
-              : <span>{generated ? 'AI-generated course' : aiAvailable ? 'AI classroom' : 'Example course'}</span>}
+              : <span>{classroom?.catalogSubjectId ? 'AI-generated course' : aiAvailable ? 'AI classroom' : 'Example course'}</span>}
             {classroom ? <Link className="text-link" to={`/classrooms/${classroom.id}`}>{classroom.archived ? 'View archive' : 'Open classroom'} <ChevronRight size={16} /></Link> :
               <button className="text-link" onClick={() => { setSelected(subject); window.scrollTo(0, 0); }} aria-label={`Start ${subject.title}`}>Start course <ChevronRight size={16} /></button>}
           </div>

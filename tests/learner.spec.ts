@@ -126,6 +126,10 @@ test('studies Python and sees persisted activity on the dashboard', async ({ pag
   await page.getByLabel('What do you want to learn?').fill('Learn Java classes');
   await page.getByRole('button', { name: 'Create classroom' }).click();
   await expect(page.getByRole('heading', { name: 'Java', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Courses', exact: true }).click();
+  const courseNames = page.locator('.course-card h2');
+  await expect(courseNames.nth(0)).toHaveText('Java');
+  await expect(courseNames.nth(1)).toHaveText('Python');
   await page.goto('/');
   await expect(page.locator('.stat').filter({ hasText: 'Subjects enrolled' }).locator('strong')).toHaveText('2');
   await expect(page.getByRole('article', { name: 'Java' }).getByText('No quiz attempts yet.')).toBeVisible();
