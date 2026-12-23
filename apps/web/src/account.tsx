@@ -146,7 +146,7 @@ export function ForgotPasswordPage() {
   }
 
   return <AccountCard title="Forgot your password?">
-    {requested ? <p className="success" role="status">If an account exists for that address, you’ll receive a reset link. Check your inbox and spam folder.</p> : <>
+    {requested ? <p className="success" role="status">Password reset requested. Check your inbox and spam folder for the reset link.</p> : <>
       <p>Enter the email address you use for LearnMate. The reset link expires in 30 minutes.</p>
       <form className="account-form" onSubmit={submit} noValidate>
         <label htmlFor="forgot-email">Email address</label>

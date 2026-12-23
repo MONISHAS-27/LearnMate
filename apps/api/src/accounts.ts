@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, HttpException, HttpStatus, Logger, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, HttpStatus, Logger, NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { promisify } from 'node:util';
@@ -131,20 +131,25 @@ export class Accounts {
     const mailer = this.mailer;
     if (!mailer) throw new ServiceUnavailableException('Password reset email is unavailable. Contact the LearnMate administrator.');
     this.limit(`request-reset:${address}`, 12);
+    const account = this.db.prepare('SELECT id FROM accounts WHERE email = ?').get(email) as { id: string } | undefined;
+    if (!account) {
+      throw new NotFoundException('No account was found for this email on this LearnMate server. Check your email address and try again.');
+    }
+
     const resetToken = token();
     const now = this.clock().getTime();
     this.db.prepare('DELETE FROM password_resets WHERE expires_at <= ?').run(now);
     const { changes } = this.db.prepare(`
       INSERT INTO password_resets (account_id, token_hash, expires_at)
-      SELECT id, ?, ? FROM accounts WHERE email = ?
+      VALUES (?, ?, ?)
       ON CONFLICT(account_id) DO UPDATE SET token_hash = excluded.token_hash, expires_at = excluded.expires_at
       WHERE password_resets.expires_at <= ?
-    `).run(digest(resetToken), now + resetLifetime, email, now + resetLifetime - resetCooldown);
+    `).run(account.id, digest(resetToken), now + resetLifetime, now + resetLifetime - resetCooldown);
 
     if (changes) {
       const url = new URL('/reset-password', mailer.baseUrl);
       url.hash = resetToken;
-      // Respond independently of SMTP so delivery time and failures do not reveal accounts.
+      // Accept the request without waiting for SMTP delivery.
       setImmediate(async () => {
         try {
           await mailer.send({ to: email, subject: 'Reset your LearnMate password',

@@ -93,11 +93,12 @@ it('resets a password with a single-use emailed link and signs out every existin
   const cookies = [signup, signin].map((response) => String(response.headers['set-cookie'][0]).split(';')[0]);
   const room = await firstBrowser.post('/api/classrooms').send(classroom).expect(201);
 
+  const unknown = await request(server).post('/api/auth/forgot-password').send({ email: 'unknown@example.test' }).expect(404);
+  expect(unknown.body.message).toBe('No account was found for this email on this LearnMate server. Check your email address and try again.');
+  expect(messages).toHaveLength(0);
   const known = await request(server).post('/api/auth/forgot-password').send({ email: credentials.email }).expect(202);
-  const unknown = await request(server).post('/api/auth/forgot-password').send({ email: 'unknown@example.test' }).expect(202);
   const repeated = await request(server).post('/api/auth/forgot-password').send({ email: credentials.email }).expect(202);
   expect(known.body).toEqual({ accepted: true });
-  expect(unknown.body).toEqual(known.body);
   expect(repeated.body).toEqual(known.body);
   await expect.poll(() => messages.length).toBe(1);
   expect(messages[0].to).toBe('student@example.test');

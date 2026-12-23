@@ -202,6 +202,12 @@ The user clarified, “not only empty if the mail is not matched it should tell�
 
 Type checks, the production build, 45 API tests, and seven Chromium scenarios passed on top of `00f95fc`. The API tests covered unknown emails on empty and populated databases. Chromium checked the unknown-email message, a wrong password, and successful sign-in.
 
+## Forgot Password feedback on December 23, 2026
+
+The user asked Forgot Password to check “if that emil is present or not” before confirming the request. An unknown email now returns HTTP 404 and leaves the form open for corrections. A registered email can request a reset link, and the existing cooldown prevents duplicate sends.
+
+Type checks, the production build, 45 API tests, and seven Chromium scenarios passed on top of `d2e5fdc`. A separate Chromium check used an in-memory mailer to verify that an unknown address triggered no email, then corrected the address in the same form and captured one reset link.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.
