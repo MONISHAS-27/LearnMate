@@ -12,7 +12,7 @@ const diaryReminderSubjects = [
   'Hey, your past self has something to tell you!',
   "You've got a little message from yourself.",
   'Special delivery from your past self!',
-  'You wrote it. We remembered it.',
+  'You wrote it for a reason. Make it happen!',
   'Some thoughts deserve a second visit.',
 ];
 

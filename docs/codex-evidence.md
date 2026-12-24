@@ -270,6 +270,18 @@ The user requested “behind the calendar that study diary container add color a
 
 On top of `9f06c2e`, dependency installation, type checks, the production build, 46 API tests, and ten Chromium scenarios passed. A production browser check verified the card and journal colors, the white page background, and layouts from 320 to 1600 pixels. [Dashboard styles](../apps/web/src/style.css)
 
+## Single-line dashboard banner subtitle
+
+The user asked to show “Build a study plan that fits your day. Note it and Make it !!!” on one line. The dashboard banner gives the subtitle room to fit at desktop widths and lets it wrap on narrow screens. A production Chromium check verified one line at sampled widths from 620 to 1600 pixels, with the sidebar open and closed at 1600 pixels. The same check verified wrapping and no horizontal overflow at 320 and 390 pixels. This change builds on `1f4f07d`.
+
+Dependency installation, type checks, the production build, all 46 API tests, and all ten Chromium scenarios passed.
+
+## Reminder pickers and email subject
+
+The user asked to “change the ui of time picker and date picker where reminder is there”. The journal reminder form shows the scheduled journal date and links it to the keyboard-enabled calendar. Journal and classroom reminders share a pastel 12-hour picker with hour and minute fields, step buttons, and AM/PM selection. The forms still save India time in 24-hour format. The follow-up replaces one of the rotating journal reminder email subjects with “You wrote it for a reason. Make it happen!”.
+
+On top of `1f4f07d` and the dashboard banner changes, dependency installation, type checks, the production build, all 46 API tests, and all ten Chromium scenarios passed. A production browser check covered keyboard date navigation, noon and midnight conversion, today's earliest reminder time in India, scheduling and removing reminders, and layout at 320 and 390 pixels. A capture mailer verified the exact new subject and the saved note text.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

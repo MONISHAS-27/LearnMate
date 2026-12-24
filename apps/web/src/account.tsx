@@ -2,6 +2,7 @@ import { BookOpen, CircleCheck, Eye, EyeOff, Mail } from 'lucide-react';
 import { createContext, useContext, useState, type ComponentPropsWithoutRef, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { api, ApiError } from './api';
+import { readReminderTime, ReminderTimePicker, reminderTimeValue, type ReminderTime } from './reminder-time-picker';
 import { useData } from './use-data';
 
 interface Account {
@@ -331,11 +332,12 @@ export function VerifyEmailPage() {
 function ReminderSettings({ id, active, mailConfigured, email }: { id: string; active: boolean; mailConfigured: boolean; email: string }) {
   const path = `/classrooms/${id}/reminder`;
   const reminder = useData<{ time: string | null }>(path);
-  const [selection, setSelection] = useState<string>();
+  const [selection, setSelection] = useState<ReminderTime>();
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
-  const time = selection ?? reminder.data?.time ?? '18:00';
+  const selectedTime = selection ?? readReminderTime(reminder.data?.time ?? '18:00');
+  const time = reminderTimeValue(selectedTime);
   const canSchedule = active && mailConfigured;
 
   async function save(next: string | null) {
@@ -362,11 +364,15 @@ function ReminderSettings({ id, active, mailConfigured, email }: { id: string; a
       canSchedule && <p className="reminder-email">Send your study plan to {email}.</p>}
     {!active && <p>Reminders are paused while this classroom is archived or complete.</p>}
     {!mailConfigured && <p>Email delivery is unavailable until SMTP is configured.</p>}
-    <form className="reminder-form" onSubmit={(event) => { event.preventDefault(); void save(time); }}>
-      {canSchedule && <><div><label htmlFor="reminder-time">Daily time · India time</label>
-        <input id="reminder-time" type="time" value={time} onChange={(event) => setSelection(event.target.value)} required disabled={busy} /></div>
-        <button className="button primary" disabled={busy}>Save reminder</button></>}
-      {reminder.data.time && <button className="button secondary" type="button" onClick={() => save(null)} disabled={busy}>Turn off</button>}
+    <form className="reminder-form" onSubmit={(event) => {
+      event.preventDefault();
+      if (canSchedule && !busy && time) void save(time);
+    }}>
+      {canSchedule && <ReminderTimePicker value={selectedTime} onChange={setSelection} disabled={busy} daily />}
+      <div className="reminder-actions">
+        {canSchedule && <button className="button primary" disabled={busy || !time}>Save reminder</button>}
+        {reminder.data.time && <button className="button secondary" type="button" onClick={() => save(null)} disabled={busy}>Turn off</button>}
+      </div>
     </form>
     {status && <p className="success" role="status">{status}</p>}
     {error && <p className="error" role="alert">{error}</p>}

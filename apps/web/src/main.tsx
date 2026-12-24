@@ -82,7 +82,7 @@ function Shell({ children }: { children: ReactNode }) {
 }
 
 function StudyBanner({ journal = false }: { journal?: boolean }) {
-  return <section className={`hero${journal ? ' journal-hero' : ''}`}>
+  return <section className={`hero ${journal ? 'journal-hero' : 'dashboard-hero'}`}>
     <div className="hero-art" aria-hidden="true" />
     <div className="hero-copy">
       {journal ? <h1>Study Journal</h1> : <h2>Small bites, Big shine</h2>}
