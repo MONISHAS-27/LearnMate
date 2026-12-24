@@ -49,9 +49,9 @@ Use **Delete draft** to discard a generated preview. Use **Delete course** on an
 
 **Weekly activity** shows the last seven days in India time below the study journal. Each bar represents one day and uses colored sections to show how many lessons you completed in each subject. Open **View activity counts** for the exact totals and subject breakdown. **My classrooms** still shows overall course progress. After your first quiz attempt, **Quiz results** shows the latest score for each quiz you’ve taken. Expand a result to see up to ten recent attempts, including attempts below the pass mark.
 
-## Keep a study journal
+## Keep a Study Journal
 
-Open **Study journal** from the sidebar or write a quick entry on the dashboard. Choose a date to open its notebook at the earliest saved entry. Use the arrows at the edges of the notebook to turn pages or select an entry directly from the monthly **Entries** list. Select **New entry** to add another page to a date that already has notes. The editor supports an optional title, bold, italic, and bullet lists. Use the month arrows to find earlier dates and **Today** to return to the current date in India time. The journal uses the same account and SQLite database as classroom progress.
+Open **Study Journal** from the sidebar or write a quick entry on the dashboard. Choose a date to open its notebook at the earliest saved entry. Use the arrows at the edges of the notebook to turn pages or select an entry directly from the monthly **Entries** list. Select **New entry** to add another page to a date that already has notes. The editor supports an optional title, bold, italic, and bullet lists. Use the month arrows to find earlier dates and **Today** to return to the current date in India time. The journal uses the same account and SQLite database as classroom progress.
 
 For a saved note dated today or later, choose **Set reminder** next to **Edit**, select an India time, and save. For today, pick a time later than the current time in India. StudieBerry emails the latest saved text of that note once on its diary date. Verify your email in **Account** and keep the backend running with email delivery configured. Use **Edit reminder** to change the time or remove a pending reminder.
 
