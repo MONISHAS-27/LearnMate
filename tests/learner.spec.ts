@@ -28,6 +28,9 @@ test('studies Python and sees persisted activity on the dashboard', async ({ pag
   await createLearner(page, 'python@example.com');
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Learning dashboard' })).toBeVisible();
+  const quizResults = page.getByRole('region', { name: 'Quiz results' });
+  await expect(quizResults).toHaveCount(0);
+  await expect(page.getByText('Quizzes passed', { exact: true })).toHaveCount(0);
   await page.getByRole('link', { name: 'Explore courses' }).click();
   await expect(page.getByRole('heading', { name: 'Explore courses' })).toBeVisible();
   await expect(page.locator('.course-card')).toHaveCount(10);
@@ -109,14 +112,10 @@ test('studies Python and sees persisted activity on the dashboard', async ({ pag
   await expect(page.getByText('1 of 3 lessons · Quiz 3/3')).toBeVisible();
   await page.getByText('View activity counts').click();
   const latest = page.getByRole('table', { name: 'Weekly activity' }).locator('tbody tr').last();
-  await expect(latest.getByRole('cell')).toHaveText(['1', '1']);
-
-  await expect(page.getByRole('heading', { name: 'Classrooms by status' })).toBeVisible();
-  const python = page.getByRole('article', { name: 'Python' });
-  await python.getByText('View lesson counts').click();
-  await expect(python.getByRole('table', { name: 'Python lesson progress' }).locator('tbody tr').last().getByRole('cell')).toHaveText('1/3');
-  await python.getByText('View quiz marks').click();
-  const marks = python.getByRole('table', { name: 'Python quiz marks' }).locator('tbody tr');
+  await expect(latest.getByRole('cell')).toHaveText(['1', 'Python 1']);
+  await expect(page.getByRole('heading', { name: 'Classrooms by status' })).toHaveCount(0);
+  await quizResults.getByText('Python', { exact: true }).click();
+  const marks = quizResults.getByRole('table', { name: 'Python quiz marks' }).locator('tbody tr');
   await expect(marks).toHaveCount(2);
   await expect(marks.first().getByRole('cell').last()).toHaveText('Below pass');
   await expect(marks.last().getByRole('cell')).toHaveText([/\S/, '3/3', 'Passed']);
@@ -125,18 +124,65 @@ test('studies Python and sees persisted activity on the dashboard', async ({ pag
   await page.getByRole('button', { name: 'Start Java', exact: true }).click();
   await page.getByLabel('What do you want to learn?').fill('Learn Java classes');
   await page.getByRole('button', { name: 'Create classroom' }).click();
+  await expect(page).toHaveURL(/\/classrooms\/[^/]+$/);
   await expect(page.getByRole('heading', { name: 'Java', exact: true })).toBeVisible();
+  const javaPath = new URL(page.url()).pathname;
+  const completion = await page.request.put(`/api${javaPath}/lessons/java-1/completion`, { data: {} });
+  await expect(completion).toBeOK();
   await page.getByRole('link', { name: 'Courses', exact: true }).click();
   const courseNames = page.locator('.course-card h2');
   await expect(courseNames.nth(0)).toHaveText('Java');
   await expect(courseNames.nth(1)).toHaveText('Python');
   await page.goto('/');
   await expect(page.locator('.stat').filter({ hasText: 'Subjects enrolled' }).locator('strong')).toHaveText('2');
-  await expect(page.getByRole('article', { name: 'Java' }).getByText('No quiz attempts yet.')).toBeVisible();
-  await page.getByRole('link', { name: 'Python progress charts' }).click();
-  await expect(page).toHaveURL(/#subject-/);
+  await expect(quizResults.getByText('Python', { exact: true })).toBeVisible();
+  await expect(quizResults.getByText('Java', { exact: true })).toHaveCount(0);
+  const activity = page.getByRole('region', { name: 'Weekly activity' });
+  await expect(activity.locator('.recharts-bar-rectangle')).toHaveCount(2);
+  await activity.getByText('View activity counts').click();
+  await expect(latest.getByRole('cell').first()).toHaveText('2');
+  await expect(latest.getByRole('cell').last()).toContainText('Java 1');
+  await expect(latest.getByRole('cell').last()).toContainText('Python 1');
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('collapses and restores the sidebar across pages and viewport sizes', async ({ page }) => {
+  await createLearner(page, 'sidebar-toggle@example.com');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const navigation = page.locator('#main-navigation');
+  const content = page.getByRole('main');
+  const close = page.getByRole('button', { name: 'Close sidebar', exact: true });
+  const open = page.getByRole('button', { name: 'Open sidebar', exact: true });
+  await expect(close).toHaveAttribute('aria-expanded', 'true');
+  await expect(navigation).toBeVisible();
+  const expandedWidth = await content.evaluate((element) => element.getBoundingClientRect().width);
+
+  await close.focus();
+  await close.press('Enter');
+  await expect(open).toBeFocused();
+  await expect(open).toHaveAttribute('aria-expanded', 'false');
+  await expect(navigation).toBeHidden();
+  await expect.poll(() => content.evaluate((element) => element.getBoundingClientRect().width)).toBeGreaterThan(expandedWidth);
+
+  await page.getByRole('link', { name: 'Explore courses' }).click();
+  await expect(page.getByRole('heading', { name: 'Explore courses' })).toBeVisible();
+  await expect(navigation).toBeHidden();
+  await page.reload();
+  await expect(open).toBeVisible();
+  await expect.poll(() => content.evaluate((element) => element.getBoundingClientRect().width)).toBe(1440);
+
+  await open.click();
+  await expect(navigation.getByRole('link', { name: 'Courses', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect.poll(() => content.evaluate((element) => element.getBoundingClientRect().width)).toBe(expandedWidth);
+
+  await page.setViewportSize({ width: 320, height: 800 });
+  await close.click();
+  await expect(navigation).toBeHidden();
+  await open.click();
+  await expect(navigation).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
 test('finds a course and updates, archives, and restores a classroom on mobile', async ({ page }) => {
@@ -219,6 +265,7 @@ test('pages through saved notebook notes and keeps editing and reminders availab
   await diary.getByRole('button', { name: 'Save entry' }).click();
   await expect(current).toHaveAttribute('data-level', '1');
   await expect(savedNote).toHaveText(first);
+  await expect(diary.getByRole('group', { name: 'Notebook pages' }).getByRole('button')).toHaveCount(0);
   await diary.getByRole('button', { name: 'New entry' }).click();
   await diary.getByRole('textbox', { name: 'Add a note' }).fill('I also reviewed variables.');
   await diary.getByRole('button', { name: 'Save entry' }).click();
@@ -226,14 +273,16 @@ test('pages through saved notebook notes and keeps editing and reminders availab
   await expect(current).toHaveAttribute('data-level', '2');
   await expect(diary.getByText('Page 2 of 2', { exact: true })).toBeVisible();
   await expect(savedNote).toHaveText('I also reviewed variables.');
-  await expect(nextPage).toBeDisabled();
+  await expect(nextPage).toHaveCount(0);
   await expect(diary.getByRole('button', { name: 'Set reminder' })).toBeVisible();
   await previousPage.click();
   await expect(diary.getByText('Page 1 of 2', { exact: true })).toBeVisible();
   await expect(savedNote).toHaveText(first);
-  await expect(previousPage).toBeDisabled();
-  await nextPage.click();
+  await expect(previousPage).toHaveCount(0);
+  await expect(nextPage).toBeFocused();
+  await nextPage.press('Enter');
   await expect(savedNote).toHaveText('I also reviewed variables.');
+  await expect(previousPage).toBeFocused();
 
   await current.focus();
   await current.press('ArrowLeft');
@@ -350,7 +399,9 @@ test('requires sign-in for the dashboard and preserves guest notes on sign-up', 
   await signup.getByRole('button', { name: 'Create account', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible();
   await expect(page.getByText('learner@example.com')).toBeVisible();
-  await expect(navigation.getByRole('link', { name: 'Java Learner', exact: true })).toBeVisible();
+  const accountLink = navigation.getByRole('link', { name: 'Java Learner', exact: true });
+  await expect(accountLink).toBeVisible();
+  await expect(accountLink).toHaveText('Java Learner');
   await page.getByLabel('Display name', { exact: true }).fill('தமிழ் Learner');
   await page.getByRole('button', { name: 'Save name', exact: true }).click();
   await expect(navigation.getByRole('link', { name: 'தமிழ் Learner', exact: true })).toBeVisible();

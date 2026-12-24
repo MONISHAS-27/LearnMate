@@ -166,7 +166,7 @@ describe('curriculum and learning API', () => {
     ]);
     expect(dashboard.classrooms[0]).toMatchObject({ archived: false, completedIds: ['python-1'], bestScore: 3, nextLessonId: 'python-2' });
     expect(dashboard.classrooms[0].lessonProgress.slice(-2)).toEqual([
-      { date: '2026-12-06', completed: 1 }, { date: '2026-12-07', completed: 1 },
+      { date: '2026-12-06', completed: 1, completedOnDay: 1 }, { date: '2026-12-07', completed: 1, completedOnDay: 0 },
     ]);
     expect(dashboard.classrooms[0].quizMarks).toEqual([
       { date: '2026-12-06', attempt: 1, score: 0 },
@@ -260,7 +260,7 @@ describe('study diary', () => {
   });
 });
 
-it('reports cumulative lesson progress and recent marks by subject and browser session', async () => {
+it('reports daily and cumulative lesson progress and recent marks by subject and browser session', async () => {
   let now = new Date('2026-11-29T10:00:00Z');
   const server = await start(undefined, ':memory:', () => now);
   const python = await createPython(server);
@@ -270,6 +270,8 @@ it('reports cumulative lesson progress and recent marks by subject and browser s
     .send({ subjectId: 'java', goal: 'Learn Java classes', dailyMinutes: 15 }).expect(201);
   const classroom = `/api/classrooms/${python.id}`;
   await server.put(`${classroom}/lessons/python-1/completion`).set('Cookie', cookie).send({}).expect(200);
+  now = new Date('2026-12-01T18:30:00Z');
+  await server.put(`/api/classrooms/${java.body.id}/lessons/java-1/completion`).set('Cookie', cookie).send({}).expect(200);
   now = new Date('2026-12-08T10:00:00Z');
   await server.put(`${classroom}/lessons/python-2/completion`).set('Cookie', cookie).send({}).expect(200);
 
@@ -286,14 +288,16 @@ it('reports cumulative lesson progress and recent marks by subject and browser s
   expect(dashboard.classrooms).toHaveLength(2);
   const pythonData = dashboard.classrooms.find(({ id }: { id: string }) => id === python.id);
   expect(pythonData.lessonProgress).toHaveLength(7);
-  expect(pythonData.lessonProgress[0]).toEqual({ date: '2026-12-02', completed: 1 });
-  expect(pythonData.lessonProgress.at(-1)).toEqual({ date: '2026-12-08', completed: 2 });
+  expect(pythonData.lessonProgress[0]).toEqual({ date: '2026-12-02', completed: 1, completedOnDay: 0 });
+  expect(pythonData.lessonProgress.at(-1)).toEqual({ date: '2026-12-08', completed: 2, completedOnDay: 1 });
   expect(pythonData.quizMarks).toEqual(Array.from({ length: 10 }, (_, index) => ({
     date: '2026-12-08', attempt: index + 3, score: (index + 3) % 4,
   })));
   const javaData = dashboard.classrooms.find(({ id }: { id: string }) => id === java.body.id);
   expect(javaData.quizMarks).toEqual([]);
-  expect(javaData.lessonProgress.at(-1)).toEqual({ date: '2026-12-08', completed: 0 });
+  expect(javaData.lessonProgress[0]).toEqual({ date: '2026-12-02', completed: 1, completedOnDay: 1 });
+  expect(javaData.lessonProgress.at(-1)).toEqual({ date: '2026-12-08', completed: 1, completedOnDay: 0 });
+  expect(dashboard.days[0]).toMatchObject({ lessons: 1, quizzes: 0 });
   expect(dashboard.days.at(-1)).toMatchObject({ lessons: 1, quizzes: 1 });
 });
 

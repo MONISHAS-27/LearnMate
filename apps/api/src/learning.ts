@@ -597,11 +597,19 @@ export class Learning {
       classrooms: this.list(sessionId).map((classroom) => {
         const completionDates = completions.filter(({ classroom_id }) => classroom_id === classroom.id)
           .map(({ completed_at }) => indiaDay(new Date(String(completed_at))));
+        let completed = 0;
+        const dailyCounts = new Map<string, number>();
+        for (const date of completionDates) {
+          if (date < days[0].date) completed += 1;
+          else dailyCounts.set(date, (dailyCounts.get(date) ?? 0) + 1);
+        }
         return {
           ...classroom,
-          lessonProgress: days.map(({ date }) => ({
-            date, completed: completionDates.filter((completed) => completed <= date).length,
-          })),
+          lessonProgress: days.map(({ date }) => {
+            const completedOnDay = dailyCounts.get(date) ?? 0;
+            completed += completedOnDay;
+            return { date, completed, completedOnDay };
+          }),
           quizMarks: attempts.filter(({ classroom_id }) => classroom_id === classroom.id)
             .map(({ attempt, score, attempted_at }) => ({
               attempt: Number(attempt), score: Number(score), date: indiaDay(new Date(String(attempted_at))),
