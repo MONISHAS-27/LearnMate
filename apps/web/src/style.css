@@ -84,8 +84,9 @@ p { color: var(--muted); line-height: 1.6; }
   background: var(--banner);
 }
 .hero-copy { position: relative; z-index: 1; max-width: min(65%, 710px); padding: clamp(24px, 3.7vw, 44px); }
+.dashboard-hero .hero-copy { max-width: min(100%, 710px); }
 .hero h2 { font-size: clamp(29px, 4vw, 55px); line-height: 1.06; letter-spacing: -.05em; }
-.hero p { max-width: 360px; margin: 8px 0 19px; font-size: 16px; }
+.hero p { margin: 8px 0 19px; font-size: 16px; }
 .hero-art {
   position: absolute;
   inset: 0 0 0 auto;
@@ -94,14 +95,18 @@ p { color: var(--muted); line-height: 1.6; }
   mask-image: linear-gradient(to right, transparent, #000 24%);
 }
 .journal-hero { min-height: 170px; margin-bottom: 22px; }
-.journal-hero p { margin-bottom: 0; font-weight: 650; }
+.journal-hero p { max-width: 360px; margin-bottom: 0; font-weight: 650; }
 .panel { border: 1px solid var(--line); border-radius: 17px; background: var(--paper); box-shadow: var(--shadow); }
 .stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 15px; margin-top: 20px; }
 .stat { display: flex; align-items: center; gap: 13px; padding: 17px 18px; }
 .stat-icon, .course-icon, .heading-icon { width: 42px; height: 42px; display: inline-grid; flex: 0 0 auto; place-items: center; border-radius: 12px; color: var(--accent); background: var(--accent-soft); }
-.stat-0, .icon-java, .icon-html { color: #894535; background: var(--peach); }
-.stat-1, .icon-aptitude { color: var(--accent-deep); background: var(--accent-soft); }
-.stat-2, .icon-css, .icon-dsa { color: var(--sage-ink); background: var(--sage); }
+.stat-subjects { background: #fceaf0; border-color: #f2d3de; }
+.stat-subjects .stat-icon, .icon-aptitude { color: var(--accent-deep); background: var(--accent-soft); }
+.stat-lessons { background: #fff5dc; border-color: #f1e1b8; }
+.stat-lessons .stat-icon { color: #785018; background: #ffebba; }
+.stat-quizzes { background: #eef6ea; border-color: #d6e6ce; }
+.stat-quizzes .stat-icon, .icon-css, .icon-dsa { color: var(--sage-ink); background: var(--sage); }
+.icon-java, .icon-html { color: #894535; background: var(--peach); }
 .icon-python, .icon-javascript { color: #4a5190; background: #edeefa; }
 .stat strong { display: block; font-size: 23px; line-height: 1.1; font-weight: 750; }
 .stat div > span { color: var(--muted); font-size: 13px; }
@@ -160,13 +165,13 @@ th, td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
 .dashboard-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .dashboard-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .study-diary { min-width: 0; scroll-margin-top: 16px; }
-.study-diary.panel { padding: clamp(14px, 1.65vw, 21px); }
+.study-diary.panel { padding: clamp(14px, 1.65vw, 21px); border-color: #f1d8cb; background: #fff0e8; }
 .account-card { max-width: 500px; margin: clamp(12px, 5vh, 56px) auto; padding: clamp(18px, 5vw, 34px); display: grid; gap: 12px; }
 .account-card-heading { display: grid; gap: 11px; }
 .account-card h1 { font-size: clamp(26px, 4vw, 34px); }
 .account-form { display: grid; gap: 7px; margin-top: 6px; }
-.account-form label, .reminder-form label { font-size: 14px; font-weight: 700; }
-.account-form input, .reminder-form input { color: var(--ink); width: 100%; border: 1px solid var(--field-line); border-radius: 8px; padding: 8px 10px; background: white; }
+.account-form label { font-size: 14px; font-weight: 700; }
+.account-form input { color: var(--ink); width: 100%; border: 1px solid var(--field-line); border-radius: 8px; padding: 8px 10px; background: white; }
 .account-form label:not(:first-child), .account-form .button { margin-top: 6px; }
 .password-field { position: relative; }
 .password-field input { padding-inline-end: 48px; }
@@ -183,8 +188,35 @@ th, td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
 .account-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
 .reminder-panel { margin-top: 18px; padding: 18px; }
 .reminder-email { overflow-wrap: anywhere; }
-.reminder-form { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.reminder-form > div { display: grid; gap: 5px; }
+.diary-reminder-editor { margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); }
+.reminder-form { display: grid; gap: 12px; margin-top: 10px; }
+.diary-reminder-editor > .reminder-form:first-child { margin-top: 0; }
+.reminder-fields { display: flex; align-items: end; flex-wrap: wrap; gap: 14px 18px; }
+.reminder-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.reminder-date-field { display: grid; gap: 5px; min-width: 0; }
+.reminder-date-field > span, .reminder-time-picker legend { color: var(--ink); font-size: 13px; font-weight: 700; }
+.reminder-date-button svg:first-child { color: var(--sage-ink); }
+.reminder-date-button svg:last-child { margin-inline-start: 3px; }
+.reminder-time-picker { min-width: 0; margin: 0; padding: 0; border: 0; }
+.reminder-time-picker legend { max-width: 100%; padding: 0; margin-bottom: 5px; }
+.reminder-time-picker legend svg { display: inline; margin-inline-end: 3px; color: var(--accent-deep); vertical-align: -3px; }
+.reminder-time-controls { display: flex; align-items: end; flex-wrap: wrap; gap: 7px; }
+.reminder-time-part { display: grid; gap: 3px; }
+.reminder-time-part label { color: var(--muted); font-size: 11px; font-weight: 650; }
+.reminder-time-stepper { display: flex; width: 63px; height: 50px; border: 1px solid var(--field-line); border-radius: 9px; background: white; }
+.reminder-time-stepper input { appearance: textfield; flex: 1; min-width: 0; width: 100%; border: 0; border-radius: 8px 0 0 8px; background: transparent; text-align: center; font-variant-numeric: tabular-nums; font-weight: 700; }
+.reminder-time-stepper input::-webkit-inner-spin-button, .reminder-time-stepper input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.reminder-time-arrows { display: grid; border-left: 1px solid var(--line); }
+.reminder-time-arrows button { display: grid; width: 24px; place-items: center; color: var(--accent-deep); }
+.reminder-time-arrows button:first-child { border-bottom: 1px solid var(--line); border-radius: 0 8px 0 0; }
+.reminder-time-arrows button:last-child { border-radius: 0 0 8px 0; }
+.reminder-time-arrows button:hover:enabled { background: var(--accent-soft); }
+.reminder-time-stepper :focus-visible { position: relative; outline-offset: -2px; }
+.reminder-period { display: flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 9px; background: white; }
+.reminder-period button { min-width: 31px; min-height: 34px; padding: 3px; border-radius: 5px; color: var(--muted); font-size: 11px; font-weight: 750; }
+.reminder-period button:hover:enabled { background: var(--surface-soft); }
+.reminder-period button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-deep); }
+.reminder-time-hint { color: var(--accent-deep); font-size: 13px; }
 .reminder-panel :is(.success, .error) { margin-top: 10px; }
 .diary-heading { margin-bottom: 14px; }
 .diary-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.16fr); gap: 16px; align-items: start; }
@@ -201,6 +233,7 @@ th, td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
 .diary-standalone .diary-day { min-height: 45px; font-size: 14px; }
 .diary-day:not([data-level="0"]) { background: #fae4e8; }
 .diary-day:hover, .diary-day[aria-pressed="true"] { border-color: var(--accent); }
+.diary-day[aria-pressed="true"]:not([aria-current="date"]) { font-weight: 800; color: var(--accent-deep); box-shadow: inset 0 -2px var(--accent-soft); }
 .diary-day[aria-current="date"] { overflow: hidden; color: var(--sage-ink); background: var(--sage); font-weight: 800; }
 .diary-day[aria-current="date"]::after { content: ''; position: absolute; inset: 0 0 auto auto; width: 9px; height: 9px; background: #60805a; clip-path: polygon(0 0, 100% 0, 100% 100%); }
 .diary-day[aria-current="date"][aria-pressed="true"] { border-color: #60805a; }

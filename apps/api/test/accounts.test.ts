@@ -307,7 +307,7 @@ it('emails only the scheduled diary note at a later India time and persists deli
     'Hey, your past self has something to tell you!',
     "You've got a little message from yourself.",
     'Special delivery from your past self!',
-    'You wrote it. We remembered it.',
+    'You wrote it for a reason. Make it happen!',
     'Some thoughts deserve a second visit.',
   ]).toContain(messages[0].subject);
   expect(messages[0].subject).toBe(failedSubject);

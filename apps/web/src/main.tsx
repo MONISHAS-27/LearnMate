@@ -66,7 +66,7 @@ function Shell({ children }: { children: ReactNode }) {
       <nav id="main-navigation" aria-label="Main navigation" hidden={sidebarCollapsed}>
         {account && <NavLink to="/" end><LayoutDashboard size={18} aria-hidden="true" /> Dashboard</NavLink>}
         <NavLink to="/courses"><LibraryBig size={18} aria-hidden="true" /> Courses</NavLink>
-        {account && <NavLink to="/journal"><NotebookPen size={18} aria-hidden="true" /> Study journal</NavLink>}
+        {account && <NavLink to="/journal"><NotebookPen size={18} aria-hidden="true" /> Study Journal</NavLink>}
         <Link className="button primary sidebar-action" to="/courses"><Plus size={17} aria-hidden="true" /> New classroom</Link>
         {data && <NavLink className="account-link" to={account ? '/account' : '/signin'} title={accountName}>
           <span className="account-icon"><UserRound size={18} aria-hidden="true" /></span>
@@ -82,12 +82,12 @@ function Shell({ children }: { children: ReactNode }) {
 }
 
 function StudyBanner({ journal = false }: { journal?: boolean }) {
-  return <section className={`hero${journal ? ' journal-hero' : ''}`}>
+  return <section className={`hero ${journal ? 'journal-hero' : 'dashboard-hero'}`}>
     <div className="hero-art" aria-hidden="true" />
     <div className="hero-copy">
-      {journal ? <h1>Study journal</h1> : <h2>Small bites, Big shine</h2>}
+      {journal ? <h1>Study Journal</h1> : <h2>Small bites, Big shine</h2>}
       {journal ? <p>Small bites, Big shine</p> : <>
-        <p>Build a study plan that fits your day.</p>
+        <p>Build a study plan that fits your day. Note it and Make it !!!</p>
         <Link className="button primary" to="/courses">Explore courses <ArrowRight size={17} aria-hidden="true" /></Link>
       </>}
     </div>
@@ -121,21 +121,21 @@ function DashboardPage() {
   const lessons = data.classrooms.reduce((total, item) => total + item.completedIds.length, 0);
   const quizzes = attemptedClassrooms.filter(({ bestScore }) => bestScore !== null && bestScore >= data.quizPassMark).length;
   const stats = [
-    { Icon: LibraryBig, value: data.classrooms.length, label: 'Subjects enrolled' },
-    { Icon: BookOpenCheck, value: lessons, label: 'Lessons completed' },
+    { kind: 'subjects', Icon: LibraryBig, value: data.classrooms.length, label: 'Subjects enrolled' },
+    { kind: 'lessons', Icon: BookOpenCheck, value: lessons, label: 'Lessons completed' },
   ];
-  if (attemptedClassrooms.length) stats.push({ Icon: Trophy, value: quizzes, label: 'Quizzes passed' });
+  if (attemptedClassrooms.length) stats.push({ kind: 'quizzes', Icon: Trophy, value: quizzes, label: 'Quizzes passed' });
   return <>
     <div className="page-heading dashboard-heading">
       <div><h1>Learning dashboard</h1><p>See your progress and pick up where you left off.</p></div>
       <div className="dashboard-actions">
-        <Link className="button secondary" to="/journal"><CalendarDays size={17} aria-hidden="true" /> Open study journal</Link>
+        <Link className="button secondary" to="/journal"><CalendarDays size={17} aria-hidden="true" /> Open study Journal</Link>
       </div>
     </div>
     <StudyBanner />
     <div className="stats">
-      {stats.map(({ Icon, value, label }, index) => <div className="panel stat" key={label}>
-        <span className={`stat-icon stat-${index}`}><Icon size={20} aria-hidden="true" /></span>
+      {stats.map(({ kind, Icon, value, label }) => <div className={`panel stat stat-${kind}`} key={kind}>
+        <span className="stat-icon"><Icon size={20} aria-hidden="true" /></span>
         <div><strong>{value}</strong><span>{label}</span></div>
       </div>)}
     </div>
