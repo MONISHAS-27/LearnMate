@@ -282,6 +282,24 @@ The user asked to “change the ui of time picker and date picker where reminder
 
 On top of `1f4f07d` and the dashboard banner changes, dependency installation, type checks, the production build, all 46 API tests, and all ten Chromium scenarios passed. A production browser check covered keyboard date navigation, noon and midnight conversion, today's earliest reminder time in India, scheduling and removing reminders, and layout at 320 and 390 pixels. A capture mailer verified the exact new subject and the saved note text.
 
+## Neon setup
+
+The user requested the setup documented at `https://neon.com/get-started/prompt.md` for project `wild-glade-32807157` in organization `org-damp-cake-55391826`. Neon CLI 9.23.0 ran with agent `codex` and generated the local Postgres configuration and dependencies. The CLI also installed the project-local Neon and Neon Postgres skills, wrote a project-scoped MCP configuration that uses OAuth, and pinned `production` in the ignored `.neon` file.
+
+After the user connected the Neon plugin, it verified the organization, project, default branch, and `neondb` with a read-only query. The direct `DATABASE_URL` was saved in the ignored `.env` file with owner-only permissions. The Cloud workspace could not reach the database endpoint directly. The NestJS server still uses the SQLite persistence layer.
+
+On top of `348d160`, a clean npm install, type checks including `neon.ts`, the production build, 46 API tests, and ten Chromium scenarios passed. The project-scoped MCP configuration contains the project ID and no credential.
+
+## PostgreSQL migration verification
+
+The user asked, “studieberry-postgres this branch have sqllite to postgres qsl changes complete the process of it analyze fully and complete”. On top of `c43af75`, the importer copies rows in batches, checks the backup schema and destination counts, and restarts the quiz identity inside the import transaction. PostgreSQL upgrades the quiz identity to 64-bit so it can retain SQLite IDs. Browser tests use a separate PostgreSQL schema on each run.
+
+On Node.js 24 and PostgreSQL 18, type checks, the production build, all 47 API and migration tests, and two consecutive runs of all ten PostgreSQL-backed Chromium scenarios passed. The ten Chromium scenarios also passed with SQLite. A separate PostgreSQL run exercised 40 existing test cases and excluded six that edit SQLite fixtures directly. The import rehearsal verified rollback on an invalid foreign key, an older journal schema, continuity of an existing sign-in session, saved plans, exact quiz IDs, and reminder claims across two app instances. The built importer also imported a backup of the Cloud workspace's empty SQLite database, and the dev API connected to the PostgreSQL destination. Automated checks used provider stubs where applicable. The hosted database and its production data were outside this rehearsal.
+
+The user asked “should merge in work branch”. The merge of `7d1f63c` into `work` at `f6ee103` kept the Study Journal capitalization and the latest reminder picker. Node.js 24 and PostgreSQL 18 checks passed the type checks, the production build, all 47 API and migration tests, and all ten Chromium scenarios. The PostgreSQL integration test reached its five-second timeout on the initial run and passed on rerun.
+
+On PR #17 at `af8cae9`, the Node.js 22.12.0 job failed at `npm test`. The migration test reproduced the failure locally because that version's SQLite API does not implement `StatementSync.iterate()`. The importer now uses bounded queries that seek by row ID. All 47 tests passed locally on Node.js 22.12.0 and Node.js 24 with PostgreSQL 18.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

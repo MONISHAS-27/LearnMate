@@ -21,7 +21,7 @@ npm run build
 npm start
 ```
 
-Open `http://localhost:3000`. The database is created at `data/learnmate.sqlite` on first start. Keep the database file and browser cookie to continue your classroom. Browser sessions last 30 days. A different browser starts its own classrooms.
+Open `http://localhost:3000`. Set `DATABASE_URL` to use PostgreSQL. For local SQLite use, leave it empty and StudieBerry creates `data/learnmate.sqlite` on first start. Browser sessions last 30 days. Sign in from another browser to open the same account.
 
 To develop with live reload, run `npm run dev` from the project root. This starts both the frontend and backend. Open the URL printed by Vite. Vite proxies API requests to port 3000.
 
@@ -51,7 +51,7 @@ Use **Delete draft** to discard a generated preview. Use **Delete course** on an
 
 ## Keep a Study Journal
 
-Open **Study Journal** from the sidebar or write a quick entry on the dashboard. Choose a date to open its notebook at the earliest saved entry. Use the arrows at the edges of the notebook to turn pages or select an entry directly from the monthly **Entries** list. Select **New entry** to add another page to a date that already has notes. The editor supports an optional title, bold, italic, and bullet lists. Use the month arrows to find earlier dates and **Today** to return to the current date in India time. The journal uses the same account and SQLite database as classroom progress.
+Open **Study Journal** from the sidebar or write a quick entry on the dashboard. Choose a date to open its notebook at the earliest saved entry. Use the arrows at the edges of the notebook to turn pages or select an entry directly from the monthly **Entries** list. Select **New entry** to add another page to a date that already has notes. The editor supports an optional title, bold, italic, and bullet lists. Use the month arrows to find earlier dates and **Today** to return to the current date in India time. The journal uses the same account and database as classroom progress.
 
 For a saved note dated today or later, choose **Set reminder** next to **Edit**, select an India time, and save. For today, pick a time later than the current time in India. StudieBerry emails the latest saved text of that note once on its diary date. Verify your email in **Account** and keep the backend running with email delivery configured. Use **Edit reminder** to change the time or remove a pending reminder.
 
@@ -76,7 +76,7 @@ Use the deployed HTTPS URL for `APP_BASE_URL` when other devices need to open th
 
 1. Restart StudieBerry. Open **Account**, select **Send verification email**, then follow the link from your inbox and select **Confirm email**.
 2. Open a classroom and use **Daily email reminder** to set a time in India time. The email includes the current saved study plan or a built-in plan for the next lesson.
-3. Leave the StudieBerry backend running so it can send reminders. It checks every 30 seconds and keeps delivery records in SQLite to avoid resending a successful reminder on the same day. If StudieBerry starts after the selected time, it can still send that day's reminder. Use **Turn off** to stop reminders for the classroom.
+3. Leave the StudieBerry backend running so it can send reminders. It checks every 30 seconds and stores delivery records in the database to avoid resending a successful reminder on the same day. If StudieBerry starts after the selected time, it can still send that day's reminder. Use **Turn off** to stop reminders for the classroom.
 
 ## Use NVIDIA's hosted developer API
 
@@ -126,7 +126,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-To use an installed Chromium, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to its absolute path. The browser suite starts the production build with an isolated database and no live AI credentials.
+To use an installed Chromium, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to its absolute path. To enable the SQLite import integration test in `npm test` and run `npm run test:e2e` against PostgreSQL, set `TEST_DATABASE_URL` to a direct connection to a dedicated test database with permission to create schemas. The tests create and drop isolated schemas. Without that setting, the import integration test is skipped and the browser suite uses in-memory SQLite. The browser suite runs with live AI and SMTP disabled.
 
 1. Open **Explore courses**, start Python, and enter a goal and a study time.
 2. Generate a study plan, open a lesson, and mark it complete.
@@ -137,7 +137,27 @@ To use an installed Chromium, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to its absolu
 ## Structure and hosting
 
 - `apps/web` contains the React interface and dashboard chart.
-- `apps/api` contains the NestJS API, validated course content, SQLite persistence, and planner providers.
+- `apps/api` contains the NestJS API, validated course content, SQLite and PostgreSQL persistence, and planner providers.
 - `docs/codex-evidence.md` contains the Codex Evidence Pack, test results, and release checks.
 
-For a hosted release, build and run a single app instance, set `PORT` as required by the host, and set `DATABASE_PATH` inside a persistent writable volume. Terminate HTTPS at the hosting proxy. Set `TRUST_PROXY=true` when the app sits directly behind one trusted proxy that supplies the forwarded protocol. `GET /api/health` checks the database connection. Keep the course and quiz definitions versioned with the app.
+For a hosted release, set `PORT` as required by the host. Set `DATABASE_URL` to use PostgreSQL, or leave it empty to use SQLite with `DATABASE_PATH` inside a persistent writable volume. Terminate HTTPS at the hosting proxy. Set `TRUST_PROXY=true` when the app sits directly behind one trusted proxy that supplies the forwarded protocol. `GET /api/health` checks the database connection. Keep the course and quiz definitions versioned with the app.
+
+### PostgreSQL and Neon
+
+Use Node.js 24 and PostgreSQL 14 or newer. Build with `npm ci && npm run build`, and start with `npm start`. Set `DATABASE_URL` in the backend host's private environment settings or in the root `.env` for local development. The Neon CLI may write `.env.local`. The start command reads `.env`. On startup the server applies its versioned schema, so the configured PostgreSQL role needs schema creation and migration permissions. A fresh installation can start with `DATABASE_URL` alone.
+
+To keep existing data, rehearse with a SQLite backup and a dedicated, empty PostgreSQL development database. Verify sign-in, journal entries, course progress, quiz history, and reminders. For the final cutover, pause the SQLite-backed app and its reminder scheduler before taking the backup. Keep them paused through the import and switch so the two databases do not diverge. The SQLite command-line tool can make a consistent copy.
+
+```sh
+sqlite3 data/learnmate.sqlite ".backup 'data/studieberry-backup.sqlite'"
+```
+
+Set `IMPORT_DATABASE_URL` privately to the **direct** connection for the empty PostgreSQL destination. Run the importer after building the API and before starting the app on that destination.
+
+```sh
+npm run db:import-sqlite -- data/studieberry-backup.sqlite
+```
+
+The importer reads the backup without changing it, retains IDs and record order, and verifies row counts before committing. A failed import rolls back the copied rows. An occupied destination is rejected. After a successful import, set `DATABASE_URL` to the destination and start the app. Verify `/api/health` and check the migrated learner workflow before reopening to users. Keep the SQLite backup for recovery.
+
+On Render, use `npm ci && npm run build` as the build command, `npm start` as the start command, and `/api/health` as the health check. Set `DATABASE_URL`, `APP_BASE_URL`, and any SMTP or AI settings as private environment variables. Timed reminders need a running backend and access to the configured mail provider.

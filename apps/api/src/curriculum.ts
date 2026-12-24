@@ -42,7 +42,7 @@ export type CustomSubject = Omit<CatalogSubject, 'source' | 'lessons'> & {
   detailedRoadmap?: boolean;
   batchStart?: number;
   quiz?: { lessonId: string; question: CourseQuestion }[];
-  quizAfterAttemptId?: number;
+  quizAfterAttemptId?: number | string;
 };
 export type Subject = CatalogSubject | CustomSubject;
 
