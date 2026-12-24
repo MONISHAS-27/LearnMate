@@ -121,10 +121,10 @@ function DashboardPage() {
   const lessons = data.classrooms.reduce((total, item) => total + item.completedIds.length, 0);
   const quizzes = attemptedClassrooms.filter(({ bestScore }) => bestScore !== null && bestScore >= data.quizPassMark).length;
   const stats = [
-    { Icon: LibraryBig, value: data.classrooms.length, label: 'Subjects enrolled' },
-    { Icon: BookOpenCheck, value: lessons, label: 'Lessons completed' },
+    { kind: 'subjects', Icon: LibraryBig, value: data.classrooms.length, label: 'Subjects enrolled' },
+    { kind: 'lessons', Icon: BookOpenCheck, value: lessons, label: 'Lessons completed' },
   ];
-  if (attemptedClassrooms.length) stats.push({ Icon: Trophy, value: quizzes, label: 'Quizzes passed' });
+  if (attemptedClassrooms.length) stats.push({ kind: 'quizzes', Icon: Trophy, value: quizzes, label: 'Quizzes passed' });
   return <>
     <div className="page-heading dashboard-heading">
       <div><h1>Learning dashboard</h1><p>See your progress and pick up where you left off.</p></div>
@@ -134,8 +134,8 @@ function DashboardPage() {
     </div>
     <StudyBanner />
     <div className="stats">
-      {stats.map(({ Icon, value, label }, index) => <div className="panel stat" key={label}>
-        <span className={`stat-icon stat-${index}`}><Icon size={20} aria-hidden="true" /></span>
+      {stats.map(({ kind, Icon, value, label }) => <div className={`panel stat stat-${kind}`} key={kind}>
+        <span className="stat-icon"><Icon size={20} aria-hidden="true" /></span>
         <div><strong>{value}</strong><span>{label}</span></div>
       </div>)}
     </div>

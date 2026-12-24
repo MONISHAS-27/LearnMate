@@ -99,9 +99,13 @@ p { color: var(--muted); line-height: 1.6; }
 .stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 15px; margin-top: 20px; }
 .stat { display: flex; align-items: center; gap: 13px; padding: 17px 18px; }
 .stat-icon, .course-icon, .heading-icon { width: 42px; height: 42px; display: inline-grid; flex: 0 0 auto; place-items: center; border-radius: 12px; color: var(--accent); background: var(--accent-soft); }
-.stat-0, .icon-java, .icon-html { color: #894535; background: var(--peach); }
-.stat-1, .icon-aptitude { color: var(--accent-deep); background: var(--accent-soft); }
-.stat-2, .icon-css, .icon-dsa { color: var(--sage-ink); background: var(--sage); }
+.stat-subjects { background: #fceaf0; border-color: #f2d3de; }
+.stat-subjects .stat-icon, .icon-aptitude { color: var(--accent-deep); background: var(--accent-soft); }
+.stat-lessons { background: #fff5dc; border-color: #f1e1b8; }
+.stat-lessons .stat-icon { color: #785018; background: #ffebba; }
+.stat-quizzes { background: #eef6ea; border-color: #d6e6ce; }
+.stat-quizzes .stat-icon, .icon-css, .icon-dsa { color: var(--sage-ink); background: var(--sage); }
+.icon-java, .icon-html { color: #894535; background: var(--peach); }
 .icon-python, .icon-javascript { color: #4a5190; background: #edeefa; }
 .stat strong { display: block; font-size: 23px; line-height: 1.1; font-weight: 750; }
 .stat div > span { color: var(--muted); font-size: 13px; }
@@ -160,7 +164,7 @@ th, td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
 .dashboard-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .dashboard-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .study-diary { min-width: 0; scroll-margin-top: 16px; }
-.study-diary.panel { padding: clamp(14px, 1.65vw, 21px); }
+.study-diary.panel { padding: clamp(14px, 1.65vw, 21px); border-color: #f1d8cb; background: #fff0e8; }
 .account-card { max-width: 500px; margin: clamp(12px, 5vh, 56px) auto; padding: clamp(18px, 5vw, 34px); display: grid; gap: 12px; }
 .account-card-heading { display: grid; gap: 11px; }
 .account-card h1 { font-size: clamp(26px, 4vw, 34px); }

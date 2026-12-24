@@ -264,6 +264,12 @@ The push and pull request workflows for `0f28199` failed in the same browser sce
 
 On Node.js 24.22.3, dependency installation, type checks, the production build, all 46 API tests, and all ten Chromium scenarios passed.
 
+## Pastel dashboard cards and journal
+
+The user requested “behind the calendar that study diary container add color and in kpi cards show colors each card in pastel color light pink, yellow, green”. The dashboard journal uses a peach surround. Subjects enrolled uses blush pink, Lessons completed uses butter yellow, and Quizzes passed uses sage green when a quiz has been attempted. The follow-up “dont add calendar background color” restored the calendar's original paper surface.
+
+On top of `9f06c2e`, dependency installation, type checks, the production build, 46 API tests, and ten Chromium scenarios passed. A production browser check verified the card and journal colors, the white page background, and layouts from 320 to 1600 pixels. [Dashboard styles](../apps/web/src/style.css)
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.
