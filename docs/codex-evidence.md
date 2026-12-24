@@ -298,6 +298,8 @@ On Node.js 24 and PostgreSQL 18, type checks, the production build, all 47 API a
 
 The user asked “should merge in work branch”. The merge of `7d1f63c` into `work` at `f6ee103` kept the Study Journal capitalization and the latest reminder picker. Node.js 24 and PostgreSQL 18 checks passed the type checks, the production build, all 47 API and migration tests, and all ten Chromium scenarios. The PostgreSQL integration test reached its five-second timeout on the initial run and passed on rerun.
 
+On PR #17 at `af8cae9`, the Node.js 22.12.0 job failed at `npm test`. The migration test reproduced the failure locally because that version's SQLite API does not implement `StatementSync.iterate()`. The importer now uses bounded queries that seek by row ID. All 47 tests passed locally on Node.js 22.12.0 and Node.js 24 with PostgreSQL 18.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

@@ -30,6 +30,8 @@ const legacyOptionalColumns: Record<string, readonly string[]> = {
   diary_entries: ['title', 'format'],
 };
 const batchSize = 250;
+const minRowId = -9_223_372_036_854_775_808n;
+const maxRowId = 9_223_372_036_854_775_807n;
 
 class ImportError extends Error {}
 
@@ -66,11 +68,14 @@ export async function importSqlite(sourcePath: string, target: Database) {
         counts[table] = 0;
         const columns = sourceColumns.get(table);
         if (!columns) continue;
-        const read = source.prepare(`SELECT ${columns.join(', ')} FROM ${table} ORDER BY rowid`);
+        // Node 22.12 has all(), but not iterate(). Seek by rowid to keep reads bounded.
+        const read = source.prepare(`
+          SELECT rowid AS source_rowid, ${columns.join(', ')} FROM ${table}
+          WHERE rowid >= ? ORDER BY rowid LIMIT ?
+        `);
         read.setReadBigInts(true);
         const tuple = '(' + columns.map(() => '?').join(', ') + ')';
         const insert = `INSERT INTO ${table} (${columns.join(', ')}) VALUES`;
-        let batch: SQLInputValue[][] = [];
         async function insertBatch(rows: SQLInputValue[][]) {
           try {
             const values = rows.map(() => tuple).join(', ');
@@ -82,20 +87,19 @@ export async function importSqlite(sourcePath: string, target: Database) {
           }
           counts[table] += rows.length;
         }
-        for (const row of read.iterate()) {
-          batch.push(columns.map((column) => row[column] as SQLInputValue));
-          if (batch.length === batchSize) {
-            await insertBatch(batch);
-            batch = [];
-          }
+        let firstRowId = minRowId;
+        while (firstRowId <= maxRowId) {
+          const rows = read.all(firstRowId, batchSize);
+          if (!rows.length) break;
+          await insertBatch(rows.map((row) => columns.map((column) => row[column] as SQLInputValue)));
+          firstRowId = (rows[rows.length - 1].source_rowid as bigint) + 1n;
         }
-        if (batch.length) await insertBatch(batch);
         const copied = await tx.get(`SELECT COUNT(*) AS count FROM ${table}`);
         if (Number(copied?.count) !== counts[table]) throw new ImportError(`Imported row count did not match for ${table}.`);
       }
       const attempt = await tx.get<{ last: string }>('SELECT GREATEST(COALESCE(MAX(id), 0), 0)::text AS last FROM quiz_attempts');
       const nextId = BigInt(attempt!.last) + 1n;
-      if (nextId > 9_223_372_036_854_775_807n) {
+      if (nextId > maxRowId) {
         throw new ImportError('The source quiz attempt IDs have exhausted the PostgreSQL identity range.');
       }
       // PostgreSQL's ALTER ... RESTART is transactional. setval() survives a rollback.
