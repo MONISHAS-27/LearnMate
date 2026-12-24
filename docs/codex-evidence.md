@@ -282,6 +282,14 @@ The user asked to “change the ui of time picker and date picker where reminder
 
 On top of `1f4f07d` and the dashboard banner changes, dependency installation, type checks, the production build, all 46 API tests, and all ten Chromium scenarios passed. A production browser check covered keyboard date navigation, noon and midnight conversion, today's earliest reminder time in India, scheduling and removing reminders, and layout at 320 and 390 pixels. A capture mailer verified the exact new subject and the saved note text.
 
+## Neon setup
+
+The user requested the setup documented at `https://neon.com/get-started/prompt.md` for project `wild-glade-32807157` in organization `org-damp-cake-55391826`. Neon CLI 9.23.0 ran with agent `codex` and generated the local Postgres configuration and dependencies. The CLI also installed the project-local Neon and Neon Postgres skills, wrote a project-scoped MCP configuration that uses OAuth, and pinned `production` in the ignored `.neon` file.
+
+After the user connected the Neon plugin, it verified the organization, project, default branch, and `neondb` with a read-only query. The direct `DATABASE_URL` was saved in the ignored `.env` file with owner-only permissions. The Cloud workspace could not reach the database endpoint directly. The NestJS server still uses the SQLite persistence layer.
+
+On top of `348d160`, a clean npm install, type checks including `neon.ts`, the production build, 46 API tests, and ten Chromium scenarios passed. The project-scoped MCP configuration contains the project ID and no credential.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

@@ -137,7 +137,27 @@ To use an installed Chromium, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to its absolu
 ## Structure and hosting
 
 - `apps/web` contains the React interface and dashboard chart.
-- `apps/api` contains the NestJS API, validated course content, SQLite persistence, and planner providers.
+- `apps/api` contains the NestJS API, validated course content, SQLite and PostgreSQL persistence, and planner providers.
 - `docs/codex-evidence.md` contains the Codex Evidence Pack, test results, and release checks.
 
-For a hosted release, build and run a single app instance, set `PORT` as required by the host, and set `DATABASE_PATH` inside a persistent writable volume. Terminate HTTPS at the hosting proxy. Set `TRUST_PROXY=true` when the app sits directly behind one trusted proxy that supplies the forwarded protocol. `GET /api/health` checks the database connection. Keep the course and quiz definitions versioned with the app.
+For a hosted release, set `PORT` as required by the host. Set `DATABASE_URL` to use PostgreSQL, or leave it empty to use SQLite with `DATABASE_PATH` inside a persistent writable volume. Terminate HTTPS at the hosting proxy. Set `TRUST_PROXY=true` when the app sits directly behind one trusted proxy that supplies the forwarded protocol. `GET /api/health` checks the database connection. Keep the course and quiz definitions versioned with the app.
+
+### PostgreSQL and Neon
+
+Use Node.js 24, build with `npm ci && npm run build`, and start with `npm start`. Set `DATABASE_URL` in the backend host's private environment settings or in the root `.env` for local development. The Neon CLI may write `.env.local`; `npm start` reads `.env`. On startup, the server applies its versioned schema to the selected database and then starts the API and reminder scheduler.
+
+To keep existing data, first rehearse with a SQLite backup and an empty PostgreSQL development database. Pause SQLite writes when you take the final backup. You can use the SQLite command-line tool to create a consistent copy.
+
+```sh
+sqlite3 data/learnmate.sqlite ".backup 'data/studieberry-backup.sqlite'"
+```
+
+Set `IMPORT_DATABASE_URL` privately to the **direct** PostgreSQL connection for the empty destination, then run the importer after building the API.
+
+```sh
+npm run db:import-sqlite -- data/studieberry-backup.sqlite
+```
+
+The importer reads the backup without changing it, retains IDs and record order, and verifies row counts before committing. It refuses to import into an occupied StudieBerry database. Verify sign-in, saved journal entries, progress, and reminders against the development database before repeating the import into an empty production database and starting the PostgreSQL-backed server. Keep the SQLite backup for recovery. For a fresh installation, start the server with `DATABASE_URL` and skip the import.
+
+On Render, use `npm ci && npm run build` as the build command, `npm start` as the start command, and `/api/health` as the health check. Set `DATABASE_URL`, `APP_BASE_URL`, and any SMTP or AI settings as private environment variables. Timed reminders need a running backend and access to the configured mail provider.

@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { Accounts, AUTH_COOKIE, SESSION_DURATION, tokenPattern } from './accounts';
 import type { StudyAI } from './ai';
 import { subjects, subjectSummary } from './curriculum';
-import { openDatabase } from './database';
+import { openPostgres, openSqlite } from './persistence';
 import { Learning } from './learning';
 import type { Mailer } from './mail';
 import { createPlanner, type Planner } from './planner';
@@ -85,11 +85,11 @@ function validate<T>(schema: z.ZodType<T>, input: unknown): T {
 class LearningController {
   constructor(@Inject(Learning) private learning: Learning, @Inject(Accounts) private accounts: Accounts) {}
 
-  private session(req: Request, res: Response) {
-    const account = this.accounts.current(requestCookie(req, AUTH_COOKIE));
+  private async session(req: Request, res: Response) {
+    const account = await this.accounts.current(requestCookie(req, AUTH_COOKIE));
     if (account) return account.session_id;
     const candidate = requestCookie(req, SESSION_COOKIE);
-    const session = this.learning.session(candidate);
+    const session = await this.learning.session(candidate);
     if (session !== candidate) {
       res.cookie(SESSION_COOKIE, session, { ...cookieOptions(req), maxAge: SESSION_DURATION });
     }
@@ -107,164 +107,164 @@ class LearningController {
   }
 
   @Get('classrooms')
-  list(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    return this.learning.list(this.session(req, res));
+  async list(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    return this.learning.list(await this.session(req, res));
   }
 
   @Post('classrooms')
-  create(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Body() body: unknown) {
-    return this.learning.create(this.session(req, res), validate(classroomInput, body));
+  async create(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Body() body: unknown) {
+    return this.learning.create(await this.session(req, res), validate(classroomInput, body));
   }
 
   @Post('classrooms/catalog')
-  startCatalogClassroom(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Body() body: unknown) {
+  async startCatalogClassroom(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Body() body: unknown) {
     const input = validate(classroomInput, body);
     const sessionId = this.learning.aiAvailable
-      ? this.accounts.require(requestCookie(req, AUTH_COOKIE)).session_id
-      : this.session(req, res);
+      ? (await this.accounts.require(requestCookie(req, AUTH_COOKIE))).session_id
+      : await this.session(req, res);
     return this.learning.startCatalogClassroom(sessionId, input);
   }
 
   @Post('classrooms/custom')
-  createCustom(@Req() req: Request, @Body() body: unknown) {
-    const account = this.accounts.require(requestCookie(req, AUTH_COOKIE));
+  async createCustom(@Req() req: Request, @Body() body: unknown) {
+    const account = await this.accounts.require(requestCookie(req, AUTH_COOKIE));
     return this.learning.createCustom(account.session_id, validate(customClassroomInput, body));
   }
 
   @Post('classrooms/:id/add')
   @HttpCode(200)
-  addCustom(@Req() req: Request, @Param('id') id: string) {
-    const account = this.accounts.require(requestCookie(req, AUTH_COOKIE));
+  async addCustom(@Req() req: Request, @Param('id') id: string) {
+    const account = await this.accounts.require(requestCookie(req, AUTH_COOKIE));
     return this.learning.addCustom(account.session_id, id);
   }
 
   @Delete('classrooms/:id')
   @HttpCode(204)
-  deleteCustom(@Req() req: Request, @Param('id') id: string) {
-    const account = this.accounts.require(requestCookie(req, AUTH_COOKIE));
-    this.learning.deleteCustom(account.session_id, id);
+  async deleteCustom(@Req() req: Request, @Param('id') id: string) {
+    const account = await this.accounts.require(requestCookie(req, AUTH_COOKIE));
+    await this.learning.deleteCustom(account.session_id, id);
   }
 
   @Post('classrooms/:id/expand')
   @HttpCode(200)
-  expandCustom(@Req() req: Request, @Param('id') id: string) {
-    const account = this.accounts.require(requestCookie(req, AUTH_COOKIE));
+  async expandCustom(@Req() req: Request, @Param('id') id: string) {
+    const account = await this.accounts.require(requestCookie(req, AUTH_COOKIE));
     return this.learning.expandCustom(account.session_id, id);
   }
 
   @Post('classrooms/:id/lesson-batches')
   @HttpCode(200)
-  unlockBatch(@Req() req: Request, @Param('id') id: string, @Body() body: unknown) {
-    const account = this.accounts.require(requestCookie(req, AUTH_COOKIE));
+  async unlockBatch(@Req() req: Request, @Param('id') id: string, @Body() body: unknown) {
+    const account = await this.accounts.require(requestCookie(req, AUTH_COOKIE));
     return this.learning.unlockBatch(account.session_id, id, validate(lessonBatchInput, body).lessonId);
   }
 
   @Post('classrooms/:id/lessons/:lessonId/prepare-next')
   @HttpCode(204)
-  prepareNextLesson(@Req() req: Request, @Param('id') id: string, @Param('lessonId') lessonId: string) {
-    const account = this.accounts.require(requestCookie(req, AUTH_COOKIE));
-    this.learning.prepareNextLesson(account.session_id, id, lessonId);
+  async prepareNextLesson(@Req() req: Request, @Param('id') id: string, @Param('lessonId') lessonId: string) {
+    const account = await this.accounts.require(requestCookie(req, AUTH_COOKIE));
+    await this.learning.prepareNextLesson(account.session_id, id, lessonId);
   }
 
   @Post('classrooms/:id/lessons/:lessonId/improve')
   @HttpCode(200)
-  improveLesson(@Req() req: Request, @Param('id') id: string, @Param('lessonId') lessonId: string) {
-    const account = this.accounts.require(requestCookie(req, AUTH_COOKIE));
+  async improveLesson(@Req() req: Request, @Param('id') id: string, @Param('lessonId') lessonId: string) {
+    const account = await this.accounts.require(requestCookie(req, AUTH_COOKIE));
     return this.learning.improveLesson(account.session_id, id, lessonId);
   }
 
   @Post('classrooms/:id/final-quiz')
   @HttpCode(200)
-  prepareFinalQuiz(@Req() req: Request, @Param('id') id: string) {
-    const account = this.accounts.require(requestCookie(req, AUTH_COOKIE));
+  async prepareFinalQuiz(@Req() req: Request, @Param('id') id: string) {
+    const account = await this.accounts.require(requestCookie(req, AUTH_COOKIE));
     return this.learning.prepareFinalQuiz(account.session_id, id);
   }
 
   @Get('classrooms/:id')
-  detail(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Param('id') id: string) {
-    return this.learning.detail(this.session(req, res), id);
+  async detail(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Param('id') id: string) {
+    return this.learning.detail(await this.session(req, res), id);
   }
 
   @Put('classrooms/:id/settings')
-  settings(@Req() req: Request, @Res({ passthrough: true }) res: Response,
+  async settings(@Req() req: Request, @Res({ passthrough: true }) res: Response,
     @Param('id') id: string, @Body() body: unknown) {
-    return this.learning.updateSettings(this.session(req, res), id, validate(settingsInput, body));
+    return this.learning.updateSettings(await this.session(req, res), id, validate(settingsInput, body));
   }
 
   @Put('classrooms/:id/archive')
-  archive(@Req() req: Request, @Res({ passthrough: true }) res: Response,
+  async archive(@Req() req: Request, @Res({ passthrough: true }) res: Response,
     @Param('id') id: string, @Body() body: unknown) {
-    return this.learning.setArchived(this.session(req, res), id, validate(archiveInput, body).archived);
+    return this.learning.setArchived(await this.session(req, res), id, validate(archiveInput, body).archived);
   }
 
   @Put('classrooms/:id/lessons/:lessonId/completion')
-  complete(@Req() req: Request, @Res({ passthrough: true }) res: Response,
+  async complete(@Req() req: Request, @Res({ passthrough: true }) res: Response,
     @Param('id') id: string, @Param('lessonId') lessonId: string) {
-    return this.learning.complete(this.session(req, res), id, lessonId);
+    return this.learning.complete(await this.session(req, res), id, lessonId);
   }
 
   @Get('classrooms/:id/lessons/:lessonId/highlights')
-  highlights(@Req() req: Request, @Res({ passthrough: true }) res: Response,
+  async highlights(@Req() req: Request, @Res({ passthrough: true }) res: Response,
     @Param('id') id: string, @Param('lessonId') lessonId: string) {
-    return this.learning.lessonHighlights(this.session(req, res), id, lessonId);
+    return this.learning.lessonHighlights(await this.session(req, res), id, lessonId);
   }
 
   @Get('classrooms/:id/lessons/:lessonId/references')
-  references(@Req() req: Request, @Res({ passthrough: true }) res: Response,
+  async references(@Req() req: Request, @Res({ passthrough: true }) res: Response,
     @Param('id') id: string, @Param('lessonId') lessonId: string) {
-    return this.learning.lessonReferences(this.session(req, res), id, lessonId);
+    return this.learning.lessonReferences(await this.session(req, res), id, lessonId);
   }
 
   @Post('classrooms/:id/lessons/:lessonId/highlights')
   @HttpCode(200)
-  saveHighlights(@Req() req: Request, @Res({ passthrough: true }) res: Response,
+  async saveHighlights(@Req() req: Request, @Res({ passthrough: true }) res: Response,
     @Param('id') id: string, @Param('lessonId') lessonId: string, @Body() body: unknown) {
-    return this.learning.lessonHighlights(this.session(req, res), id, lessonId, validate(highlightsInput, body).highlights);
+    return this.learning.lessonHighlights(await this.session(req, res), id, lessonId, validate(highlightsInput, body).highlights);
   }
 
   @Post('classrooms/:id/quiz-attempts')
   @HttpCode(200)
-  quiz(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Param('id') id: string, @Body() body: unknown) {
-    return this.learning.submitQuiz(this.session(req, res), id, validate(quizInput, body).answers);
+  async quiz(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Param('id') id: string, @Body() body: unknown) {
+    return this.learning.submitQuiz(await this.session(req, res), id, validate(quizInput, body).answers);
   }
 
   @Post('classrooms/:id/study-plan')
   @HttpCode(200)
-  plan(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Param('id') id: string) {
-    return this.learning.plan(this.session(req, res), id);
+  async plan(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Param('id') id: string) {
+    return this.learning.plan(await this.session(req, res), id);
   }
 
   @Get('dashboard')
-  dashboard(@Req() req: Request) {
-    const account = this.accounts.require(requestCookie(req, AUTH_COOKIE));
+  async dashboard(@Req() req: Request) {
+    const account = await this.accounts.require(requestCookie(req, AUTH_COOKIE));
     return this.learning.dashboard(account.session_id);
   }
 
   @Get('diary')
-  diaryMonth(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Query('month') month: unknown) {
-    return this.learning.diaryMonth(this.session(req, res), validate(diaryMonthInput, month));
+  async diaryMonth(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Query('month') month: unknown) {
+    return this.learning.diaryMonth(await this.session(req, res), validate(diaryMonthInput, month));
   }
 
   @Get('diary/entries')
-  diaryEntries(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Query('month') month: unknown) {
-    return this.learning.diaryEntries(this.session(req, res), validate(diaryMonthInput, month));
+  async diaryEntries(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Query('month') month: unknown) {
+    return this.learning.diaryEntries(await this.session(req, res), validate(diaryMonthInput, month));
   }
 
   @Get('diary/:day')
-  diaryDay(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Param('day') day: string) {
-    return this.learning.diaryDay(this.session(req, res), validate(diaryDayInput, day));
+  async diaryDay(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Param('day') day: string) {
+    return this.learning.diaryDay(await this.session(req, res), validate(diaryDayInput, day));
   }
 
   @Post('diary/:day')
-  addDiaryNote(@Req() req: Request, @Res({ passthrough: true }) res: Response,
+  async addDiaryNote(@Req() req: Request, @Res({ passthrough: true }) res: Response,
     @Param('day') day: string, @Body() body: unknown) {
-    return this.learning.addDiaryNote(this.session(req, res), validate(diaryDayInput, day), validate(diaryNoteInput, body));
+    return this.learning.addDiaryNote(await this.session(req, res), validate(diaryDayInput, day), validate(diaryNoteInput, body));
   }
 
   @Put('diary/:day/:id')
-  updateDiaryNote(@Req() req: Request, @Res({ passthrough: true }) res: Response,
+  async updateDiaryNote(@Req() req: Request, @Res({ passthrough: true }) res: Response,
     @Param('day') day: string, @Param('id') id: string, @Body() body: unknown) {
-    return this.learning.updateDiaryNote(this.session(req, res), validate(diaryDayInput, day), validate(diaryIdInput, id), validate(diaryNoteInput, body));
+    return this.learning.updateDiaryNote(await this.session(req, res), validate(diaryDayInput, day), validate(diaryIdInput, id), validate(diaryNoteInput, body));
   }
 }
 
@@ -273,19 +273,19 @@ class AccountController {
   constructor(@Inject(Accounts) private accounts: Accounts, @Inject(Reminders) private reminders: Reminders) {}
 
   @Get('auth/me')
-  me(@Req() req: Request) {
-    return this.accounts.status(this.accounts.current(requestCookie(req, AUTH_COOKIE)));
+  async me(@Req() req: Request) {
+    return this.accounts.status(await this.accounts.current(requestCookie(req, AUTH_COOKIE)));
   }
 
   @Put('auth/profile')
-  updateProfile(@Req() req: Request, @Body() body: unknown) {
-    const account = this.accounts.require(requestCookie(req, AUTH_COOKIE));
+  async updateProfile(@Req() req: Request, @Body() body: unknown) {
+    const account = await this.accounts.require(requestCookie(req, AUTH_COOKIE));
     return this.accounts.updateDisplayName(account, validate(profileInput, body).displayName);
   }
 
   @Post('auth/signup')
   async signUp(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Body() body: unknown) {
-    if (this.accounts.current(requestCookie(req, AUTH_COOKIE))) throw new BadRequestException('Sign out before creating a new account.');
+    if (await this.accounts.current(requestCookie(req, AUTH_COOKIE))) throw new BadRequestException('Sign out before creating a new account.');
     const { rawToken, status } = await this.accounts.signUp(validate(signupInput, body), req.ip ?? '', requestCookie(req, SESSION_COOKIE));
     res.cookie(AUTH_COOKIE, rawToken, { ...cookieOptions(req), maxAge: SESSION_DURATION });
     res.clearCookie(SESSION_COOKIE, cookieOptions(req));
@@ -324,8 +324,8 @@ class AccountController {
 
   @Post('auth/send-verification')
   @HttpCode(200)
-  sendVerification(@Req() req: Request) {
-    return this.accounts.sendVerification(this.accounts.require(requestCookie(req, AUTH_COOKIE)), req.ip ?? '');
+  async sendVerification(@Req() req: Request) {
+    return this.accounts.sendVerification(await this.accounts.require(requestCookie(req, AUTH_COOKIE)), req.ip ?? '');
   }
 
   @Post('auth/verify-email')
@@ -335,29 +335,30 @@ class AccountController {
   }
 
   @Get('classrooms/:id/reminder')
-  reminder(@Req() req: Request, @Param('id') id: string) {
-    return this.reminders.get(this.accounts.require(requestCookie(req, AUTH_COOKIE)).session_id, id);
+  async reminder(@Req() req: Request, @Param('id') id: string) {
+    return this.reminders.get((await this.accounts.require(requestCookie(req, AUTH_COOKIE))).session_id, id);
   }
 
   @Put('classrooms/:id/reminder')
-  setReminder(@Req() req: Request, @Param('id') id: string, @Body() body: unknown) {
-    const account = this.accounts.require(requestCookie(req, AUTH_COOKIE));
+  async setReminder(@Req() req: Request, @Param('id') id: string, @Body() body: unknown) {
+    const account = await this.accounts.require(requestCookie(req, AUTH_COOKIE));
     return this.reminders.set(account.session_id, id, validate(reminderInput, body).time, account.verified_at !== null);
   }
 
   @Put('diary/:day/:id/reminder')
-  setDiaryReminder(@Req() req: Request, @Param('day') day: string, @Param('id') id: string, @Body() body: unknown) {
-    const account = this.accounts.require(requestCookie(req, AUTH_COOKIE));
+  async setDiaryReminder(@Req() req: Request, @Param('day') day: string, @Param('id') id: string, @Body() body: unknown) {
+    const account = await this.accounts.require(requestCookie(req, AUTH_COOKIE));
     return this.reminders.setDiary(account.session_id, validate(diaryDayInput, day), validate(diaryIdInput, id),
       validate(reminderInput, body).time, account.verified_at !== null);
   }
 }
 
 export async function createApp(options: {
-  databasePath?: string; planner?: Planner; clock?: () => Date; webRoot?: string; quiet?: boolean;
+  databasePath?: string; databaseUrl?: string; planner?: Planner; clock?: () => Date; webRoot?: string; quiet?: boolean;
   mailer?: Mailer; scheduleReminders?: boolean; studyAI?: StudyAI;
 } = {}) {
-  const db = openDatabase(options.databasePath ?? process.env.DATABASE_PATH ?? 'data/learnmate.sqlite');
+  const databaseUrl = options.databaseUrl ?? (options.databasePath === undefined ? process.env.DATABASE_URL : undefined);
+  const db = databaseUrl ? await openPostgres(databaseUrl) : openSqlite(options.databasePath ?? process.env.DATABASE_PATH ?? 'data/learnmate.sqlite');
   const learning = new Learning(db, options.planner ?? createPlanner(options.studyAI), options.clock, options.studyAI);
   const accounts = new Accounts(db, learning, options.mailer, options.clock);
   const reminders = new Reminders(db, learning, options.mailer, options.clock);
@@ -367,7 +368,7 @@ export async function createApp(options: {
       { provide: Learning, useValue: learning },
       { provide: Accounts, useValue: accounts },
       { provide: Reminders, useValue: reminders },
-      { provide: 'DB_LIFECYCLE', useValue: { async onApplicationShutdown() { await reminders.close(); db.close(); } } },
+      { provide: 'DB_LIFECYCLE', useValue: { async onApplicationShutdown() { await reminders.close(); await db.close(); } } },
     ],
   })
   class AppModule {}
