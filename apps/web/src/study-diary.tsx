@@ -1,4 +1,5 @@
 import { Bell, CalendarDays, ChevronLeft, ChevronRight, NotebookPen, Pencil, Plus } from 'lucide-react';
+import '@fontsource-variable/caveat';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from './account';
@@ -41,6 +42,9 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
   const focusEditor = useRef(false);
   const notebookPaper = useRef<HTMLElement>(null);
   const focusPaper = useRef(false);
+  const previousPage = useRef<HTMLButtonElement>(null);
+  const nextPage = useRef<HTMLButtonElement>(null);
+  const focusEdge = useRef<'previous' | 'next'>(undefined);
 
   const month = selectedDay.slice(0, 7);
   const first = calendarDate(`${month}-01`);
@@ -91,6 +95,11 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
       notebookPaper.current.focus();
       focusPaper.current = false;
     }
+    if (focusEdge.current) {
+      const edge = focusEdge.current === 'previous' ? previousPage : nextPage;
+      edge.current?.focus();
+      focusEdge.current = undefined;
+    }
   }, [view, entry]);
 
   useEffect(() => {
@@ -133,8 +142,11 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
   }
 
   function turnPage(offset: -1 | 1) {
-    const nextEntry = entries[pageIndex + offset];
+    const nextIndex = pageIndex + offset;
+    const nextEntry = entries[nextIndex];
     if (!nextEntry || busy) return;
+    if (nextIndex === 0 && document.activeElement === previousPage.current) focusEdge.current = 'next';
+    if (nextIndex === entries.length - 1 && document.activeElement === nextPage.current) focusEdge.current = 'previous';
     setView({ entryId: nextEntry.id, turn: offset === 1 ? 'forward' : 'backward' });
     resetFeedback();
   }
@@ -276,20 +288,20 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
         </form>}
         {entry && !showEditor && <div className="diary-reader">
           <div className="diary-page-spread" role="group" aria-label="Notebook pages">
-            <button type="button" className="diary-page-edge diary-page-previous" aria-label="Previous page"
-              aria-disabled={busy || pageIndex === 0} onClick={() => turnPage(-1)}>
-              <ChevronLeft size={22} aria-hidden="true" />
-            </button>
+            {pageIndex > 0 && <button type="button" className="diary-page-edge diary-page-previous" aria-label="Previous page"
+              ref={previousPage} disabled={busy} onClick={() => turnPage(-1)}>
+              <ChevronLeft size={15} aria-hidden="true" />
+            </button>}
             <div className="diary-page-window">
               <article className="diary-page-paper" key={entry.id} data-turn={view.turn} aria-label="Saved note" ref={notebookPaper} tabIndex={-1}>
                 {entry.title && <h4 dir="auto">{entry.title}</h4>}
                 {entry.format ? <FormattedEntry format={entry.format} /> : <p className="diary-page-text" dir="auto">{entry.note}</p>}
               </article>
             </div>
-            <button type="button" className="diary-page-edge diary-page-next" aria-label="Next page"
-              aria-disabled={busy || pageIndex === entries.length - 1} onClick={() => turnPage(1)}>
-              <ChevronRight size={22} aria-hidden="true" />
-            </button>
+            {pageIndex < entries.length - 1 && <button type="button" className="diary-page-edge diary-page-next" aria-label="Next page"
+              ref={nextPage} disabled={busy} onClick={() => turnPage(1)}>
+              <ChevronRight size={15} aria-hidden="true" />
+            </button>}
           </div>
           <p className="diary-page-number" role="status">Page {pageIndex + 1} of {entries.length}</p>
           <div className="diary-entry-actions">

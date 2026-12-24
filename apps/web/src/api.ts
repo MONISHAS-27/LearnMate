@@ -61,7 +61,7 @@ export interface QuizResult {
 }
 export interface ActivityDay { date: string; lessons: number; quizzes: number }
 export interface DashboardClassroom extends Classroom {
-  lessonProgress: { date: string; completed: number }[];
+  lessonProgress: { date: string; completed: number; completedOnDay: number }[];
   quizMarks: { date: string; attempt: number; score: number }[];
 }
 export interface Dashboard { classrooms: DashboardClassroom[]; days: ActivityDay[]; quizPassMark: number }

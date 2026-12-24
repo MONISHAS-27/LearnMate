@@ -232,6 +232,32 @@ The user requested “show each saved notes in notebook page first saved note in
 
 On top of `7009c4c`, dependency installation, type checks, the production build, 46 API tests, and nine Chromium scenarios passed. An additional production browser check verified formatted bullets, page order, focus, and layouts from 320 to 1440 pixels. [Journal UI](../apps/web/src/study-diary.tsx)
 
+## Sidebar display name on December 24, 2026
+
+The user requested “remove account word only show name”. The sidebar shows the signed-in display name beside the profile icon. The link opens the account page, and long names still truncate to fit the sidebar.
+
+On top of `7009c4c` and the local notebook changes, type checks, the production build, 46 API tests, and nine Chromium scenarios passed. A separate browser check confirmed the visible name and account navigation on desktop and mobile.
+
+## Handwritten notebook pages on December 24, 2026
+
+The user asked to make the page arrows smaller, show only the right arrow on the first page, and make the letters sit on the lines in a handwritten font. The editor and saved notes use the locally bundled Caveat font. The saved page has cream paper, layered edges, and a folded corner. Each arrow appears only when there is a page in that direction. The visible arrow is smaller and retains a larger click target.
+
+On top of `6a4f7ba`, type checks, the production build, 46 API tests, and nine Chromium scenarios passed. A separate browser check verified the text baselines against the ruled lines, the first, middle, and last page controls, keyboard focus, and layouts from 320 to 1440 pixels.
+
+## Simplified dashboard on December 24, 2026
+
+The user asked for a white page background and to “put study journal full width put the weekly activitiy below it remove classroom chart” and “combine all subjects in one bar with weekly period”. They also asked to show quiz results only after a quiz is taken. The sidebar, banner, and cards keep their existing color accents. One stacked bar per day shows the number of lessons completed for each subject. The classroom cards still show lifetime progress. The quiz section shows each attempted subject’s latest result and keeps its recent attempts available in a table.
+
+The dashboard API now reports daily counts alongside cumulative progress. The first day excludes older completions even when the learner has progress from an earlier week. [Weekly chart](../apps/web/src/activity.tsx)
+
+On top of `6a4f7ba` and the local journal and sidebar updates, type checks, the production build, 46 API tests, and nine Chromium scenarios passed. A separate browser check verified the white canvas, full-width journal, a seven-day chart with completions in four subjects, and conditional quiz results at widths from 320 to 1440 pixels.
+
+## Collapsible sidebar on December 24, 2026
+
+The user asked to “add option to close the sidebar it its closed dashboard and other page should responsize to that”. The shared layout releases the full sidebar column when closed and keeps the reopen control in a compact header. The browser remembers the choice across pages and reloads. A production browser check verified that the dashboard chart expands with the layout and that the preference carries to the journal.
+
+On top of `6a4f7ba` and the local dashboard changes, dependency installation, type checks, the production build, 46 API tests, and ten Chromium scenarios passed. The new browser scenario checked keyboard toggling, layout width, navigation, and reload persistence.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

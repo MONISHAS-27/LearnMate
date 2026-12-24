@@ -47,7 +47,7 @@ Use **Delete draft** to discard a generated preview. Use **Delete course** on an
 
 ## Read your dashboard
 
-The overview counts your enrolled subjects, compares how many lessons you have completed in each, and shows weekly study activity. Select a subject under **Lessons by subject** to jump to its charts. Each classroom shows cumulative lesson progress over the last seven days and marks from its latest ten quiz attempts, including attempts below the pass mark. Use **View lesson counts** or **View quiz marks** for exact values. Archived classrooms retain their charts.
+**Weekly activity** shows the last seven days in India time below the study journal. Each bar represents one day and uses colored sections to show how many lessons you completed in each subject. Open **View activity counts** for the exact totals and subject breakdown. **My classrooms** still shows overall course progress. After your first quiz attempt, **Quiz results** shows the latest score for each quiz you’ve taken. Expand a result to see up to ten recent attempts, including attempts below the pass mark.
 
 ## Keep a study journal
 
