@@ -1,5 +1,5 @@
 import { ConflictException, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from './persistence';
 import { indiaDay } from './database';
 import type { Learning } from './learning';
 import type { Mailer } from './mail';
@@ -24,36 +24,37 @@ export class Reminders {
   private sending?: Promise<void>;
   private closed = false;
 
-  constructor(private db: DatabaseSync, private learning: Learning, private mailer?: Mailer,
+  constructor(private db: Database, private learning: Learning, private mailer?: Mailer,
     private clock = () => new Date()) {}
 
-  get(sessionId: string, classroomId: string) {
-    this.learning.savedClassroom(sessionId, classroomId);
-    const saved = this.db.prepare('SELECT reminder_time FROM study_reminders WHERE classroom_id = ?').get(classroomId);
+  async get(sessionId: string, classroomId: string) {
+    await this.learning.savedClassroom(sessionId, classroomId);
+    const saved = await this.db.get('SELECT reminder_time FROM study_reminders WHERE classroom_id = ?', classroomId);
     return { time: typeof saved?.reminder_time === 'string' ? saved.reminder_time : null };
   }
 
-  set(sessionId: string, classroomId: string, time: string | null, emailVerified: boolean) {
-    const classroom = this.learning.savedClassroom(sessionId, classroomId);
-    if (time === null) {
-      this.db.prepare('DELETE FROM study_reminders WHERE classroom_id = ?').run(classroomId);
-    } else {
-      if (!this.mailer) throw new ServiceUnavailableException('Email delivery is not configured.');
-      if (!emailVerified) throw new ConflictException('Verify your email before scheduling reminders.');
-      if (classroom.archived || this.learning.summary(classroom).isComplete) {
-        throw new ConflictException('Reminders are available for classrooms you are still studying.');
+  async set(sessionId: string, classroomId: string, time: string | null, emailVerified: boolean) {
+    await this.db.transaction(async (tx) => {
+      const classroom = await this.learning.savedClassroom(sessionId, classroomId, tx);
+      if (time === null) {
+        await tx.run('DELETE FROM study_reminders WHERE classroom_id = ?', classroomId);
+      } else {
+        if (!this.mailer) throw new ServiceUnavailableException('Email delivery is not configured.');
+        if (!emailVerified) throw new ConflictException('Verify your email before scheduling reminders.');
+        if (classroom.archived || (await this.learning.summary(classroom, undefined, tx)).isComplete) {
+          throw new ConflictException('Reminders are available for classrooms you are still studying.');
+        }
+        await tx.run(`
+          INSERT INTO study_reminders (classroom_id, reminder_time) VALUES (?, ?)
+          ON CONFLICT(classroom_id) DO UPDATE SET reminder_time = excluded.reminder_time
+        `, classroomId, time);
       }
-      this.db.prepare(`
-        INSERT INTO study_reminders (classroom_id, reminder_time) VALUES (?, ?)
-        ON CONFLICT(classroom_id) DO UPDATE SET reminder_time = excluded.reminder_time
-      `).run(classroomId, time);
-    }
+    });
     return { time };
   }
 
-  setDiary(sessionId: string, day: string, noteId: string, time: string | null, emailVerified: boolean) {
-    const entry = this.db.prepare('SELECT id FROM diary_entries WHERE id = ? AND session_id = ? AND day = ?')
-      .get(noteId, sessionId, day);
+  async setDiary(sessionId: string, day: string, noteId: string, time: string | null, emailVerified: boolean) {
+    const entry = await this.db.get('SELECT id FROM diary_entries WHERE id = ? AND session_id = ? AND day = ?', noteId, sessionId, day);
     if (!entry) throw new NotFoundException('Diary note not found.');
     const now = this.clock();
     const today = indiaDay(now);
@@ -61,9 +62,8 @@ export class Reminders {
     const deliveryStarted = 'This reminder has already been sent or is being sent.';
 
     if (time === null) {
-      const { changes } = this.db.prepare('DELETE FROM diary_reminders WHERE note_id = ? AND sent_at IS NULL AND lease_until <= ?')
-        .run(noteId, now.getTime());
-      if (!changes && this.db.prepare('SELECT 1 FROM diary_reminders WHERE note_id = ?').get(noteId)) {
+      const { changes } = await this.db.run('DELETE FROM diary_reminders WHERE note_id = ? AND sent_at IS NULL AND lease_until <= ?', noteId, now.getTime());
+      if (!changes && await this.db.get('SELECT 1 FROM diary_reminders WHERE note_id = ?', noteId)) {
         throw new ConflictException(deliveryStarted);
       }
     } else {
@@ -72,11 +72,11 @@ export class Reminders {
       }
       if (!this.mailer) throw new ServiceUnavailableException('Email delivery is not configured.');
       if (!emailVerified) throw new ConflictException('Verify your email before scheduling reminders.');
-      const { changes } = this.db.prepare(`
+      const { changes } = await this.db.run(`
         INSERT INTO diary_reminders (note_id, reminder_time) VALUES (?, ?)
         ON CONFLICT(note_id) DO UPDATE SET reminder_time = excluded.reminder_time, attempts = 0, lease_until = 0, retry_at = 0
-        WHERE sent_at IS NULL AND lease_until <= ?
-      `).run(noteId, time, now.getTime());
+        WHERE diary_reminders.sent_at IS NULL AND diary_reminders.lease_until <= ?
+      `, noteId, time, now.getTime());
       if (!changes) throw new ConflictException(deliveryStarted);
     }
     return this.learning.diaryDay(sessionId, day);
@@ -109,43 +109,41 @@ export class Reminders {
   private async deliverDiary(mailer: Mailer) {
     const now = this.clock();
     const day = indiaDay(now);
-    const due = this.db.prepare(`
+    const due = await this.db.all<{ note_id: string }>(`
       SELECT reminder.note_id FROM diary_reminders AS reminder
       JOIN diary_entries AS entry ON entry.id = reminder.note_id
       JOIN accounts ON accounts.session_id = entry.session_id
       WHERE entry.day = ? AND reminder.reminder_time <= ? AND accounts.verified_at IS NOT NULL
         AND reminder.sent_at IS NULL AND reminder.attempts < ? AND reminder.lease_until <= ? AND reminder.retry_at <= ?
       ORDER BY reminder.reminder_time
-    `).all(day, indiaTime.format(now), maxAttempts, now.getTime(), now.getTime());
-    const claim = this.db.prepare(`
+    `, day, indiaTime.format(now), maxAttempts, now.getTime(), now.getTime());
+    const claim = `
       UPDATE diary_reminders SET attempts = attempts + 1, lease_until = ?
       WHERE note_id = ? AND reminder_time <= ? AND sent_at IS NULL AND attempts < ? AND lease_until <= ? AND retry_at <= ?
       RETURNING note_id
-    `);
-    const entry = this.db.prepare(`
+    `;
+    const entry = `
       SELECT diary_entries.note, accounts.email FROM diary_entries
       JOIN accounts ON accounts.session_id = diary_entries.session_id
       WHERE diary_entries.id = ? AND accounts.verified_at IS NOT NULL
-    `);
+    `;
 
     for (const { note_id: id } of due) {
       const attemptTime = this.clock();
       if (this.closed || indiaDay(attemptTime) !== day) break;
       const stamp = attemptTime.getTime();
       const lease = stamp + claimDuration;
-      const saved = entry.get(id);
-      if (!saved || !claim.get(lease, id, indiaTime.format(attemptTime), maxAttempts, stamp, stamp)) continue;
+      const saved = await this.db.get(entry, id);
+      if (!saved || !await this.db.get(claim, lease, id, indiaTime.format(attemptTime), maxAttempts, stamp, stamp)) continue;
       try {
         const subjectIndex = Number.parseInt(String(id).slice(0, 8), 16) % diaryReminderSubjects.length;
         await mailer.send({ to: String(saved.email), subject: diaryReminderSubjects[subjectIndex],
           text: `Hey, future me!\n\nHere's what I wanted you to remember.\n\n${saved.note}\n\n— Your past self\n\nSent by StudieBerry for your ${day} diary entry.`,
           messageId: `<learnmate-diary-${id}@${mailer.baseUrl.hostname}>`,
         });
-        this.db.prepare('UPDATE diary_reminders SET sent_at = ?, lease_until = 0 WHERE note_id = ? AND lease_until = ?')
-          .run(this.clock().getTime(), id, lease);
+        await this.db.run('UPDATE diary_reminders SET sent_at = ?, lease_until = 0 WHERE note_id = ? AND lease_until = ?', this.clock().getTime(), id, lease);
       } catch {
-        this.db.prepare('UPDATE diary_reminders SET retry_at = ?, lease_until = 0 WHERE note_id = ? AND lease_until = ?')
-          .run(this.clock().getTime() + retryDelay, id, lease);
+        await this.db.run('UPDATE diary_reminders SET retry_at = ?, lease_until = 0 WHERE note_id = ? AND lease_until = ?', this.clock().getTime() + retryDelay, id, lease);
         this.logger.warn('The SMTP server could not deliver a study diary reminder.');
       }
     }
@@ -154,7 +152,7 @@ export class Reminders {
   private async deliver(mailer: Mailer) {
     const now = this.clock();
     const day = indiaDay(now);
-    const due = this.db.prepare(`
+    const due = await this.db.all<DueReminder>(`
       SELECT reminders.classroom_id, classrooms.session_id, accounts.email FROM study_reminders AS reminders
       JOIN classrooms ON classrooms.id = reminders.classroom_id
       JOIN accounts ON accounts.session_id = classrooms.session_id
@@ -163,7 +161,7 @@ export class Reminders {
       WHERE reminders.reminder_time <= ? AND accounts.verified_at IS NOT NULL AND archived_classrooms.classroom_id IS NULL
         AND (delivery.classroom_id IS NULL OR (delivery.sent_at IS NULL AND delivery.attempts < ?
           AND delivery.lease_until <= ? AND delivery.retry_at <= ?))
-    `).all(day, indiaTime.format(now), maxAttempts, now.getTime(), now.getTime()) as unknown as DueReminder[];
+    `, day, indiaTime.format(now), maxAttempts, now.getTime(), now.getTime());
 
     for (const { classroom_id: id, session_id: session, email } of due) {
       if (this.closed || indiaDay(this.clock()) !== day) break;
@@ -175,14 +173,15 @@ export class Reminders {
       if (indiaDay(attemptTime) !== day) break;
       const stamp = attemptTime.getTime();
       const lease = stamp + claimDuration;
-      const claim = this.db.prepare(`
+      const claim = await this.db.get(`
         INSERT INTO reminder_deliveries (classroom_id, day, attempts, lease_until, retry_at)
         SELECT classroom_id, ?, 1, ?, 0 FROM study_reminders WHERE classroom_id = ? AND reminder_time <= ?
           AND NOT EXISTS (SELECT 1 FROM archived_classrooms WHERE archived_classrooms.classroom_id = study_reminders.classroom_id)
-        ON CONFLICT(classroom_id, day) DO UPDATE SET attempts = attempts + 1, lease_until = excluded.lease_until
-        WHERE sent_at IS NULL AND attempts < ? AND lease_until <= ? AND retry_at <= ?
+        ON CONFLICT(classroom_id, day) DO UPDATE SET attempts = reminder_deliveries.attempts + 1, lease_until = excluded.lease_until
+        WHERE reminder_deliveries.sent_at IS NULL AND reminder_deliveries.attempts < ?
+          AND reminder_deliveries.lease_until <= ? AND reminder_deliveries.retry_at <= ?
         RETURNING attempts
-      `).get(day, lease, id, indiaTime.format(attemptTime), maxAttempts, stamp, stamp);
+      `, day, lease, id, indiaTime.format(attemptTime), maxAttempts, stamp, stamp);
       if (!claim) continue;
 
       try {
@@ -192,11 +191,9 @@ export class Reminders {
           text: `Your ${plan.subject} study plan for ${day}\n\nGoal: ${plan.goal}\n\n${steps}\n\nOpen your classroom to study or turn off reminders.\n${url.href}`,
           messageId: `<learnmate-${id}-${day}@${mailer.baseUrl.hostname}>`,
         });
-        this.db.prepare('UPDATE reminder_deliveries SET sent_at = ?, lease_until = 0 WHERE classroom_id = ? AND day = ? AND lease_until = ?')
-          .run(this.clock().getTime(), id, day, lease);
+        await this.db.run('UPDATE reminder_deliveries SET sent_at = ?, lease_until = 0 WHERE classroom_id = ? AND day = ? AND lease_until = ?', this.clock().getTime(), id, day, lease);
       } catch {
-        this.db.prepare('UPDATE reminder_deliveries SET retry_at = ?, lease_until = 0 WHERE classroom_id = ? AND day = ? AND lease_until = ?')
-          .run(this.clock().getTime() + retryDelay, id, day, lease);
+        await this.db.run('UPDATE reminder_deliveries SET retry_at = ?, lease_until = 0 WHERE classroom_id = ? AND day = ? AND lease_until = ?', this.clock().getTime() + retryDelay, id, day, lease);
         this.logger.warn('The SMTP server could not deliver a study reminder.');
       }
     }
