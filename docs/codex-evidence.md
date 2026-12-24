@@ -218,7 +218,7 @@ On top of commit `8da62b4`, the production build, type checks, 35 API tests, and
 
 After rebasing onto `ab4f31a`, the production build, type checks, 45 API tests, and eight Chromium scenarios passed. The browser check also confirmed that a long account display name fit in the header at the same viewport widths.
 
-## Blush & Sage sidebar and study journal on December 24, 2026
+## Blush & Sage sidebar and Study Journal on December 24, 2026
 
 The user approved the second mockup and asked to “implement the ui put the account in bottom of sidebar in banner add text as Small bites, Big shine”. The follow-up asked to “add quill editor like bold, itallic, pointers”. The dashboard and dedicated journal use a shared sidebar, folded-paper notebook banner, and pink, peach, and sage palette. The image prompt requested only the notebook artwork from the approved mockup with abstract paper shapes.
 

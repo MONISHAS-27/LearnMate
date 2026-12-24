@@ -252,7 +252,7 @@ test('pages through saved notebook notes and keeps editing and reminders availab
   await createLearner(page, 'diary@example.com');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  const diary = page.getByRole('region', { name: 'Study journal' });
+  const diary = page.getByRole('region', { name: 'Study Journal' });
   const savedNote = diary.getByRole('article', { name: 'Saved note' });
   const previousPage = diary.getByRole('button', { name: 'Previous page' });
   const nextPage = diary.getByRole('button', { name: 'Next page' });
@@ -329,10 +329,10 @@ test('opens the journal from the sidebar and saves formatted entries', async ({ 
   await expect(page.getByRole('heading', { name: 'Small bites, Big shine' })).toBeVisible();
   const navigation = page.getByRole('navigation', { name: 'Main navigation' });
   await expect(navigation.getByRole('link').last()).toHaveAttribute('href', '/account');
-  await navigation.getByRole('link', { name: 'Study journal' }).click();
+  await navigation.getByRole('link', { name: 'Study Journal' }).click();
   await expect(page).toHaveURL(/\/journal$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Study journal' })).toBeVisible();
-  await expect(navigation.getByRole('link', { name: 'Study journal' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('heading', { level: 1, name: 'Study Journal' })).toBeVisible();
+  await expect(navigation.getByRole('link', { name: 'Study Journal' })).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('.diary-day[aria-current="date"]')).toContainText('Today');
 
   await page.getByLabel('Entry title').fill('Revision notes');
@@ -383,7 +383,7 @@ test('requires sign-in for the dashboard and preserves guest notes on sign-up', 
   await page.goto('/');
   await expect(page).toHaveURL(/\/signin$/);
   await expect(page.getByRole('link', { name: 'Dashboard', exact: true })).toHaveCount(0);
-  const diary = page.getByRole('region', { name: 'Study journal' });
+  const diary = page.getByRole('region', { name: 'Study Journal' });
   await expect(diary).toHaveCount(0);
 
   await page.getByRole('link', { name: 'Create an account' }).click();

@@ -206,7 +206,7 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
   }
 
   return <section className={`study-diary ${standalone ? 'diary-standalone' : 'panel'}`} id="study-diary" aria-labelledby="study-diary-heading">
-    <h2 id="study-diary-heading" className={standalone ? 'sr-only' : 'diary-heading'}>Study journal</h2>
+    <h2 id="study-diary-heading" className={standalone ? 'sr-only' : 'diary-heading'}>Study Journal</h2>
     <div className="diary-layout">
       <div className="diary-sidebar">
         <div className="diary-calendar">
