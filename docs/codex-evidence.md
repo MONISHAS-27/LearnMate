@@ -258,6 +258,12 @@ The user asked to “add option to close the sidebar it its closed dashboard and
 
 On top of `6a4f7ba` and the local dashboard changes, dependency installation, type checks, the production build, 46 API tests, and ten Chromium scenarios passed. The new browser scenario checked keyboard toggling, layout width, navigation, and reload persistence.
 
+## PR #13 browser test fix
+
+The push and pull request workflows for `0f28199` failed in the same browser scenario. With classroom creation delayed, the Java heading matched the course catalog and the lesson completion request returned HTTP 404. The test now waits for the classroom route before sending the request. A Chromium check with the same delay confirmed HTTP 200 after navigation. [Failed pull request run](https://github.com/MONISHAS-27/StudieBerry/actions/runs/51511718582)
+
+On Node.js 24.22.3, dependency installation, type checks, the production build, all 46 API tests, and all ten Chromium scenarios passed.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

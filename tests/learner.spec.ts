@@ -124,9 +124,11 @@ test('studies Python and sees persisted activity on the dashboard', async ({ pag
   await page.getByRole('button', { name: 'Start Java', exact: true }).click();
   await page.getByLabel('What do you want to learn?').fill('Learn Java classes');
   await page.getByRole('button', { name: 'Create classroom' }).click();
+  await expect(page).toHaveURL(/\/classrooms\/[^/]+$/);
   await expect(page.getByRole('heading', { name: 'Java', exact: true })).toBeVisible();
   const javaPath = new URL(page.url()).pathname;
-  expect((await page.request.put(`/api${javaPath}/lessons/java-1/completion`, { data: {} })).ok()).toBe(true);
+  const completion = await page.request.put(`/api${javaPath}/lessons/java-1/completion`, { data: {} });
+  await expect(completion).toBeOK();
   await page.getByRole('link', { name: 'Courses', exact: true }).click();
   const courseNames = page.locator('.course-card h2');
   await expect(courseNames.nth(0)).toHaveText('Java');
