@@ -311,8 +311,10 @@ export class Learning {
       if (JSON.stringify(await this.subject(current, tx)) === JSON.stringify(original)) {
         const updated = generated.subject;
         if (resetQuiz) {
-          const attempts = await tx.get('SELECT COALESCE(MAX(id), 0) AS last FROM quiz_attempts WHERE classroom_id = ?', id);
-          updated.quizAfterAttemptId = Number(attempts?.last ?? 0);
+          const attempts = await tx.get<{ last: string }>(
+            "SELECT COALESCE(CAST(MAX(id) AS TEXT), '0') AS last FROM quiz_attempts WHERE classroom_id = ?", id,
+          );
+          updated.quizAfterAttemptId = attempts?.last ?? '0';
         }
         await tx.run('UPDATE custom_subjects SET payload = ? WHERE classroom_id = ? AND session_id = ?', JSON.stringify(updated), id, sessionId);
         if (resetQuiz || updated.lessons.length !== original.lessons.length) {

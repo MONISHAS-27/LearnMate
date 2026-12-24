@@ -23,6 +23,14 @@ const importColumns = {
   reminder_deliveries: ['classroom_id', 'day', 'attempts', 'lease_until', 'retry_at', 'sent_at'],
 } as const;
 
+const originalTables = ['sessions', 'classrooms', 'completions', 'quiz_attempts', 'study_plans'] as const;
+const legacyOptionalColumns: Record<string, readonly string[]> = {
+  accounts: ['display_name'],
+  classrooms: ['draft'],
+  diary_entries: ['title', 'format'],
+};
+const batchSize = 250;
+
 class ImportError extends Error {}
 
 export async function importSqlite(sourcePath: string, target: Database) {
@@ -31,41 +39,67 @@ export async function importSqlite(sourcePath: string, target: Database) {
   try {
     source.exec('BEGIN');
     const tables = new Set(source.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all().map(({ name }) => name));
-    if (!tables.has('sessions') || !tables.has('classrooms')) {
-      throw new ImportError('The source file does not contain a StudieBerry database.');
+    if (!originalTables.every((table) => tables.has(table))) {
+      throw new ImportError('The source file is missing one or more original StudieBerry tables.');
     }
     if (source.prepare('PRAGMA quick_check').get()?.quick_check !== 'ok') {
       throw new ImportError('The SQLite backup failed its integrity check.');
     }
     const names = Object.keys(importColumns);
+    const sourceColumns = new Map<string, string[]>();
+    for (const [table, expected] of Object.entries(importColumns)) {
+      if (!tables.has(table)) continue;
+      const actual = new Set(source.prepare(`PRAGMA table_info(${table})`).all().map(({ name }) => name));
+      const missing = expected.filter((column) => !actual.has(column) && !legacyOptionalColumns[table]?.includes(column));
+      if (missing.length) throw new ImportError(`The SQLite table ${table} is missing required columns: ${missing.join(', ')}.`);
+      sourceColumns.set(table, expected.filter((column) => actual.has(column)));
+    }
     return await target.transaction(async (tx) => {
-      await tx.run(`LOCK TABLE ${names.join(', ')} IN SHARE ROW EXCLUSIVE MODE`);
+      await tx.run(`LOCK TABLE ${names.join(', ')} IN ACCESS EXCLUSIVE MODE`);
       for (const name of names) {
         if (await tx.get(`SELECT 1 FROM ${name} LIMIT 1`)) {
           throw new ImportError(`The destination already contains rows in ${name}. Use an empty StudieBerry database or branch.`);
         }
       }
       const counts: Record<string, number> = {};
-      for (const [table, expected] of Object.entries(importColumns)) {
+      for (const table of names) {
         counts[table] = 0;
-        if (!tables.has(table)) continue;
-        const actual = new Set(source.prepare(`PRAGMA table_info(${table})`).all().map(({ name }) => name));
-        const columns = expected.filter((column) => actual.has(column));
-        if (!columns.length) throw new ImportError(`The SQLite table ${table} has no recognized columns.`);
+        const columns = sourceColumns.get(table);
+        if (!columns) continue;
         const read = source.prepare(`SELECT ${columns.join(', ')} FROM ${table} ORDER BY rowid`);
         read.setReadBigInts(true);
-        const insert = `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`;
-        for (const row of read.iterate()) {
-          await tx.run(insert, ...columns.map((column) => row[column] as SQLInputValue));
-          counts[table] += 1;
+        const tuple = '(' + columns.map(() => '?').join(', ') + ')';
+        const insert = `INSERT INTO ${table} (${columns.join(', ')}) VALUES`;
+        let batch: SQLInputValue[][] = [];
+        async function insertBatch(rows: SQLInputValue[][]) {
+          try {
+            const values = rows.map(() => tuple).join(', ');
+            await tx.run(`${insert} ${values}`, ...rows.flat());
+          } catch (error) {
+            const code = (error as { code?: string } | null)?.code;
+            const state = code && /^[0-9A-Z]{5}$/.test(code) ? ` (SQLSTATE ${code})` : '';
+            throw new ImportError(`PostgreSQL could not import rows starting at row ${counts[table] + 1} of ${table}${state}.`);
+          }
+          counts[table] += rows.length;
         }
+        for (const row of read.iterate()) {
+          batch.push(columns.map((column) => row[column] as SQLInputValue));
+          if (batch.length === batchSize) {
+            await insertBatch(batch);
+            batch = [];
+          }
+        }
+        if (batch.length) await insertBatch(batch);
         const copied = await tx.get(`SELECT COUNT(*) AS count FROM ${table}`);
         if (Number(copied?.count) !== counts[table]) throw new ImportError(`Imported row count did not match for ${table}.`);
       }
-      await tx.get(`
-        SELECT setval(pg_get_serial_sequence('quiz_attempts', 'id'), COALESCE(MAX(id), 1), COUNT(*) > 0)
-        FROM quiz_attempts
-      `);
+      const attempt = await tx.get<{ last: string }>('SELECT GREATEST(COALESCE(MAX(id), 0), 0)::text AS last FROM quiz_attempts');
+      const nextId = BigInt(attempt!.last) + 1n;
+      if (nextId > 9_223_372_036_854_775_807n) {
+        throw new ImportError('The source quiz attempt IDs have exhausted the PostgreSQL identity range.');
+      }
+      // PostgreSQL's ALTER ... RESTART is transactional. setval() survives a rollback.
+      await tx.run(`ALTER TABLE quiz_attempts ALTER COLUMN id RESTART WITH ${nextId}`);
       return counts;
     });
   } finally {

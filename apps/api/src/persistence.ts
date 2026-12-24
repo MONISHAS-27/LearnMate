@@ -110,9 +110,13 @@ async function initializePostgres(pool: Pool) {
   await postgresTransaction(pool, async (client) => {
     await client.query('SELECT pg_advisory_xact_lock(1948491071)');
     await client.query('CREATE TABLE IF NOT EXISTS studieberry_schema_migrations (version INTEGER PRIMARY KEY)');
-    if ((await client.query('SELECT version FROM studieberry_schema_migrations WHERE version = 1')).rowCount) return;
-    await client.query(tableSchema('postgres'));
-    await client.query(`
+    const { rows: [migration] } = await client.query<{ version: number }>(
+      'SELECT version FROM studieberry_schema_migrations ORDER BY version DESC LIMIT 1',
+    );
+    const version = migration?.version ?? 0;
+    if (version < 1) {
+      await client.query(tableSchema('postgres'));
+      await client.query(`
       CREATE OR REPLACE FUNCTION studieberry_clear_study_plan() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN
         IF TG_TABLE_NAME = 'completions' THEN
@@ -130,7 +134,13 @@ async function initializePostgres(pool: Pool) {
       CREATE OR REPLACE TRIGGER clear_plan_on_completion
         AFTER INSERT ON completions FOR EACH ROW EXECUTE FUNCTION studieberry_clear_study_plan();
       INSERT INTO studieberry_schema_migrations (version) VALUES (1);
-    `);
+      `);
+    }
+    if (version < 2) {
+      // SQLite INTEGER PRIMARY KEY values are signed 64-bit integers.
+      await client.query('ALTER TABLE quiz_attempts ALTER COLUMN id TYPE BIGINT');
+      await client.query('INSERT INTO studieberry_schema_migrations (version) VALUES (2)');
+    }
   });
 }
 

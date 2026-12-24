@@ -290,6 +290,12 @@ After the user connected the Neon plugin, it verified the organization, project,
 
 On top of `348d160`, a clean npm install, type checks including `neon.ts`, the production build, 46 API tests, and ten Chromium scenarios passed. The project-scoped MCP configuration contains the project ID and no credential.
 
+## PostgreSQL migration verification
+
+The user asked, “studieberry-postgres this branch have sqllite to postgres qsl changes complete the process of it analyze fully and complete”. On top of `c43af75`, the importer copies rows in batches, checks the backup schema and destination counts, and restarts the quiz identity inside the import transaction. PostgreSQL upgrades the quiz identity to 64-bit so it can retain SQLite IDs. Browser tests use a separate PostgreSQL schema on each run.
+
+On Node.js 24 and PostgreSQL 18, type checks, the production build, all 47 API and migration tests, and two consecutive runs of all ten PostgreSQL-backed Chromium scenarios passed. The ten Chromium scenarios also passed with SQLite. A separate PostgreSQL run exercised 40 existing test cases and excluded six that edit SQLite fixtures directly. The import rehearsal verified rollback on an invalid foreign key, an older journal schema, continuity of an existing sign-in session, saved plans, exact quiz IDs, and reminder claims across two app instances. The built importer also imported a backup of the Cloud workspace's empty SQLite database, and the dev API connected to the PostgreSQL destination. Automated checks used provider stubs where applicable. The hosted database and its production data were outside this rehearsal.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.
