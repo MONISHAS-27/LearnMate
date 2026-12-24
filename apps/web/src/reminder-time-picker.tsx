@@ -49,7 +49,6 @@ export function ReminderTimePicker({ value, onChange, disabled, daily = false }:
   value: ReminderTime; onChange: (value: ReminderTime) => void; disabled: boolean; daily?: boolean;
 }) {
   return <fieldset className="reminder-time-picker" disabled={disabled}>
-    <legend><Clock size={15} aria-hidden="true" /> {daily ? 'Daily time' : 'Reminder time'} · India time</legend>
     <div className="reminder-time-controls">
       <TimePart label="Hour" value={value.hour} min={1} max={12} onChange={(hour) => onChange({ ...value, hour })} />
       <TimePart label="Minute" value={value.minute} min={0} max={59} onChange={(minute) => onChange({ ...value, minute })} />
